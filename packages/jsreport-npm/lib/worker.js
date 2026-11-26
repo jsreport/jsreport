@@ -1,3 +1,4 @@
+const Module = require('module')
 const path = require('path')
 const util = require('util')
 const exec = util.promisify(require('child_process').exec)
@@ -100,7 +101,7 @@ module.exports = async (reporter, definition) => {
             }, req)
           }
 
-          return sandboxRequire(modulePath + (pathInModule || ''))
+          return sandboxRequire(resolveInstalledModule({ prefix, moduleName, pathInModule, modulePath }))
         } finally {
           await releaseLock(l)
         }
@@ -159,6 +160,16 @@ module.exports = async (reporter, definition) => {
     clearInterval(l.refreshInterval)
     clearTimeout(l.clearRefreshIntervalTimeout)
     await callUnlock(path.join(rootPrefix, 'npm.lock'))
+  }
+}
+
+function resolveInstalledModule ({ prefix, moduleName, pathInModule, modulePath }) {
+  const requireFromPrefix = Module.createRequire(path.join(prefix, '___npm___'))
+
+  try {
+    return requireFromPrefix.resolve(moduleName + (pathInModule || ''))
+  } catch (e) {
+    return modulePath + (pathInModule || '')
   }
 }
 

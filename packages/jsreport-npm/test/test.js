@@ -54,7 +54,7 @@ describe('npm', function () {
         helpers: `
           const jsreport = require('jsreport-proxy')
           const moment1 = await jsreport.npm.require('moment@2.25.3')
-          const moment2 = await jsreport.npm.require('moment@2.26.0')          
+          const moment2 = await jsreport.npm.require('moment@2.26.0')
 
           function test() {
             return moment1 === moment2 ? 'equals' : 'not'
@@ -135,6 +135,91 @@ describe('npm', function () {
       }
     })
     res.content.toString().should.containEql('jsreport')
+  })
+})
+
+describe('npm with disabled isolateModules', function () {
+  let reporter
+
+  beforeEach(async () => {
+    reporter = Reporter({
+      rootDirectory: process.cwd(),
+      trustUserCode: true,
+      sandbox: {
+        isolateModules: false
+      },
+      workers: {
+        numberOfWorkers: 1
+      }
+    })
+      .use(require('@jsreport/jsreport-handlebars')())
+      .use(require('../')())
+
+    await reporter.init()
+
+    if (fs.existsSync(path.join(reporter.options.tempDirectory, 'npm', 'modules'))) {
+      fs.rmSync(path.join(reporter.options.tempDirectory, 'npm', 'modules'), { recursive: true })
+    }
+  })
+
+  afterEach(() => reporter.close())
+
+  it('jsreport.npm.require should work for ESM package that only defines "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const got = await jsreport.npm.require('got@16.2.0')
+
+          function test() {
+            return typeof got.default + ' ' + typeof got.HTTPError
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('function function')
+    fs.existsSync(path.join(reporter.options.tempDirectory, 'npm', 'modules', 'got@16.2.0')).should.be.ok()
+  })
+
+  it('jsreport.npm.require should work for ESM package with .mjs entry in "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const { hash } = await jsreport.npm.require('ohash@2.0.12')
+
+          function test() {
+            return hash({ a: 1, b: 2 }) === hash({ b: 2, a: 1 })
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('true')
+  })
+
+  it('jsreport.npm.require should work for module path of ESM package defined in "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const { isEqual, diff } = await jsreport.npm.require('ohash@2.0.12/utils')
+
+          function test() {
+            return isEqual({ a: 1 }, { a: 1 }) + ' ' + diff({ a: 1 }, { a: 2 }).length
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('true 1')
   })
 })
 

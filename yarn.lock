@@ -2856,6 +2856,14 @@
   dependencies:
     lodash "^4.18.1"
 
+"@jsreport/jsreport-chrome-pdf@4.5.0":
+  version "4.5.0"
+  resolved "https://registry.yarnpkg.com/@jsreport/jsreport-chrome-pdf/-/jsreport-chrome-pdf-4.5.0.tgz#2722d7ba489d08fa1f41bb70a63a262a8bbcc453"
+  integrity sha512-p+G960orxzC/H+yeLdCjHe1h5RaqrNrK5nRw5jXuutbm9YurjYxGfyxvE2nQ+KdQCtEzB7CRZkNEVFJffdSskw==
+  dependencies:
+    has-own-deep "1.1.0"
+    lodash.get "4.4.2"
+
 "@jsreport/mingo@2.4.2":
   version "2.4.2"
   resolved "https://registry.yarnpkg.com/@jsreport/mingo/-/mingo-2.4.2.tgz#4655765024e3fceeabb0f2dcb7cdc5addd64a4a7"
