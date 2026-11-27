@@ -1302,6 +1302,46 @@ describe('xlsx generation - loops', () => {
       })
     })
 
+    if (mode === 'dynamic') {
+      it('dynamic loop should set the data variables of the rows and columns and pass the value to the block params', async () => {
+        const { sheet } = await render('loop-dynamic-data-variables', {
+          items: [
+            ['a', { value: 'b' }],
+            ['c']
+          ]
+        })
+
+        should(sheet['!ref']).be.eql('A1:B2')
+
+        // @rowIndex-@columnIndex-@first-@last-@firstColumn-@lastColumn-value. the columns keep the @first, @last of
+        // the rows, and an object value is rendered with its value property
+        should(sheet.A1.v).be.eql('0-0-true-false-true-false-a')
+        should(sheet.B1.v).be.eql('0-1-true-false-false-true-b')
+        should(sheet.A2.v).be.eql('1-0-false-true-true-true-c')
+        should(sheet.B2).be.not.ok()
+      })
+
+      it('dynamic loop should render empty cells for empty items and for object values without value property', async () => {
+        const { sheet } = await render('loop-dynamic', {
+          items: [
+            ['a', {}],
+            [],
+            ['b']
+          ]
+        })
+
+        should(sheet['!ref']).be.eql('C2:D4')
+
+        should(sheet.C2.v).be.eql('a')
+        should(sheet.D2.v).be.eql('')
+        // the empty item keeps its row, with a single empty cell
+        should(sheet.C3.v).be.eql('')
+        should(sheet.D3).be.not.ok()
+        should(sheet.C4.v).be.eql('b')
+        should(sheet.D4).be.not.ok()
+      })
+    }
+
     it(`${mode} loop should generate new rows and update existing rows/cells`, async () => {
       const originalItems = [{
         name: 'Alexander',
@@ -2494,6 +2534,80 @@ describe('xlsx generation - loops', () => {
         }
       })
     })
+
+    if (mode === 'dynamic') {
+      it('dynamic loop should preserve the content of cells that are not in the loop (left, right) with the data outside the loop', async () => {
+        const { sheet } = await render('loop-dynamic-left-right-preserve-data-outside-loop', {
+          title: 'Report',
+          footer: 'Footer',
+          items: [
+            ['h1', 'h2', 'h3'],
+            ['a', 'b', 'c']
+          ]
+        })
+
+        should(sheet['!ref']).be.eql('A1:G2')
+
+        // the cells out of the loop are rendered just in the first row, the cells on the right are moved by the
+        // extra columns of the loop
+        should(sheet.A1.v).be.eql('Report')
+        should(sheet.B1.v).be.eql(2)
+        should(sheet.C1.v).be.eql('h1')
+        should(sheet.D1.v).be.eql('h2')
+        should(sheet.E1.v).be.eql('h3')
+        should(sheet.F1.v).be.eql('Footer')
+        should(sheet.G1.v).be.eql('end')
+
+        should(sheet.A2).be.not.ok()
+        should(sheet.B2).be.not.ok()
+        should(sheet.C2.v).be.eql('a')
+        should(sheet.D2.v).be.eql('b')
+        should(sheet.E2.v).be.eql('c')
+        should(sheet.F2).be.not.ok()
+        should(sheet.G2).be.not.ok()
+      })
+    }
+
+    if (mode === 'block') {
+      it('block loop with two rows (no middle rows) should preserve the content of cells that are not in the loop (left, right)', async () => {
+        const items = [
+          { name: 'Alexander', lastname: 'Smith', age: 32, city: 'Paris' },
+          { name: 'John', lastname: 'Doe', age: 29, city: 'London' },
+          { name: 'Jane', lastname: 'Montana', age: 23, city: 'Rome' }
+        ]
+
+        const { sheet } = await render('loop-block-two-rows-left-right-preserve', {
+          title: 'Report',
+          footer: 'Footer',
+          items
+        })
+
+        should(sheet['!ref']).be.eql('A1:C6')
+
+        // the cell on the left of the loop (start row) is rendered just in the first iteration
+        should(sheet.A1.v).be.eql('Report')
+        should(sheet.B1.v).be.eql(items[0].name)
+        should(sheet.C1.v).be.eql(items[0].lastname)
+        should(sheet.A2.v).be.eql(items[0].age)
+        should(sheet.B2.v).be.eql(items[0].city)
+        should(sheet.C2).be.not.ok()
+
+        should(sheet.A3).be.not.ok()
+        should(sheet.B3.v).be.eql(items[1].name)
+        should(sheet.C3.v).be.eql(items[1].lastname)
+        should(sheet.A4.v).be.eql(items[1].age)
+        should(sheet.B4.v).be.eql(items[1].city)
+        should(sheet.C4).be.not.ok()
+
+        // the cell on the right of the loop (end row) is rendered just in the last iteration
+        should(sheet.A5).be.not.ok()
+        should(sheet.B5.v).be.eql(items[2].name)
+        should(sheet.C5.v).be.eql(items[2].lastname)
+        should(sheet.A6.v).be.eql(items[2].age)
+        should(sheet.B6.v).be.eql(items[2].city)
+        should(sheet.C6.v).be.eql('Footer')
+      })
+    }
 
     it(`${mode} loop multiple loops should generate new rows and update existing rows/cells`, async () => {
       const originalItems = [{
@@ -10641,6 +10755,436 @@ describe('xlsx generation - loops', () => {
 
   // #region nested cases: cells
 
+  it('block loop and row loop nested in a middle row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', code: 'c1', items: [{ name: 'a', value: 1 }, { name: 'b', value: 2 }] },
+      { name: 'G2', code: 'c2', items: [{ name: 'c', value: 3 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-row-loop-in-middle-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:D7')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql(groups[0].name)
+    should(sheet.C1.v).be.eql(groups[0].code)
+
+    // the cells on the left and right of the inner loop are rendered in every iteration of the inner loop,
+    // with the data of the outer loop
+    should(sheet.A2.v).be.eql('G1 items')
+    should(sheet.B2.v).be.eql(groups[0].items[0].name)
+    should(sheet.C2.v).be.eql(groups[0].items[0].value)
+    should(sheet.D2.v).be.eql('c1 end')
+    should(sheet.A3.v).be.eql('G1 items')
+    should(sheet.B3.v).be.eql(groups[0].items[1].name)
+    should(sheet.C3.v).be.eql(groups[0].items[1].value)
+    should(sheet.D3.v).be.eql('c1 end')
+
+    should(sheet.A4.v).be.eql(groups[0].items.length)
+    should(sheet.C4).be.not.ok()
+
+    should(sheet.A5).be.not.ok()
+    should(sheet.B5.v).be.eql(groups[1].name)
+    should(sheet.C5.v).be.eql(groups[1].code)
+
+    should(sheet.A6.v).be.eql('G2 items')
+    should(sheet.B6.v).be.eql(groups[1].items[0].name)
+    should(sheet.C6.v).be.eql(groups[1].items[0].value)
+    should(sheet.D6.v).be.eql('c2 end')
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A7.v).be.eql(groups[1].items.length)
+    should(sheet.C7.v).be.eql('Footer')
+  })
+
+  it('block loop and block loop nested with row loop in the end row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      {
+        name: 'G1',
+        items: [
+          { name: 'I1', value: 1, tags: [{ label: 'a', rank: 1 }, { label: 'b', rank: 2 }] },
+          { name: 'I2', value: 2, tags: [{ label: 'c', rank: 3 }] }
+        ]
+      },
+      {
+        name: 'G2',
+        items: [
+          { name: 'I3', value: 3, tags: [{ label: 'd', rank: 4 }, { label: 'e', rank: 5 }] }
+        ]
+      }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-block-loop-and-row-loop-in-end-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:F10')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the cells out of the inner loops are rendered in every iteration of the inner loops, with the data of
+    // the parent loop
+    should(sheet.A2.v).be.eql('G1 items')
+    should(sheet.B2.v).be.eql('I1')
+    should(sheet.C2.v).be.eql(1)
+
+    should(sheet.A3.v).be.eql('I1 tags')
+    should(sheet.B3.v).be.eql('a')
+    should(sheet.C3.v).be.eql(1)
+    should(sheet.D3.v).be.eql(1)
+    should(sheet.E3.v).be.eql(2)
+    should(sheet.F3).be.not.ok()
+
+    should(sheet.A4.v).be.eql('I1 tags')
+    should(sheet.B4.v).be.eql('b')
+    should(sheet.C4.v).be.eql(2)
+    should(sheet.D4.v).be.eql(1)
+    should(sheet.E4.v).be.eql(2)
+    should(sheet.F4).be.not.ok()
+
+    should(sheet.A5.v).be.eql('G1 items')
+    should(sheet.B5.v).be.eql('I2')
+    should(sheet.C5.v).be.eql(2)
+
+    should(sheet.A6.v).be.eql('I2 tags')
+    should(sheet.B6.v).be.eql('c')
+    should(sheet.C6.v).be.eql(3)
+    should(sheet.D6.v).be.eql(2)
+    should(sheet.E6.v).be.eql(2)
+    should(sheet.F6).be.not.ok()
+
+    should(sheet.A7).be.not.ok()
+    should(sheet.B7.v).be.eql('G2')
+
+    should(sheet.A8.v).be.eql('G2 items')
+    should(sheet.B8.v).be.eql('I3')
+    should(sheet.C8.v).be.eql(3)
+
+    should(sheet.A9.v).be.eql('I3 tags')
+    should(sheet.B9.v).be.eql('d')
+    should(sheet.C9.v).be.eql(4)
+    should(sheet.D9.v).be.eql(3)
+    should(sheet.E9.v).be.eql(1)
+    should(sheet.F9).be.not.ok()
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration of all the loops
+    should(sheet.A10.v).be.eql('I3 tags')
+    should(sheet.B10.v).be.eql('e')
+    should(sheet.C10.v).be.eql(5)
+    should(sheet.D10.v).be.eql(3)
+    should(sheet.E10.v).be.eql(1)
+    should(sheet.F10.v).be.eql('Footer')
+  })
+
+  it('block loop and row loop nested in a middle row followed by another middle row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', code: 'c1', items: [{ name: 'a', value: 1 }, { name: 'b', value: 2 }] },
+      { name: 'G2', code: 'c2', items: [{ name: 'c', value: 3 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-row-loop-in-middle-row-and-middle-row-after-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:D9')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+    should(sheet.C1.v).be.eql('c1')
+
+    // the cells on the left and right of the inner loop are rendered in every iteration of the inner loop,
+    // with the data of the outer loop
+    should(sheet.A2.v).be.eql('G1 items')
+    should(sheet.B2.v).be.eql('a')
+    should(sheet.C2.v).be.eql(1)
+    should(sheet.D2.v).be.eql('c1 end')
+    should(sheet.A3.v).be.eql('G1 items')
+    should(sheet.B3.v).be.eql('b')
+    should(sheet.C3.v).be.eql(2)
+    should(sheet.D3.v).be.eql('c1 end')
+
+    // the middle row after the inner loop is rendered once per iteration of the outer loop
+    should(sheet.A4.v).be.eql('G1 count')
+    should(sheet.B4.v).be.eql(2)
+
+    should(sheet.A5.v).be.eql('c1 last')
+    should(sheet.C5).be.not.ok()
+
+    should(sheet.A6).be.not.ok()
+    should(sheet.B6.v).be.eql('G2')
+    should(sheet.C6.v).be.eql('c2')
+
+    should(sheet.A7.v).be.eql('G2 items')
+    should(sheet.B7.v).be.eql('c')
+    should(sheet.C7.v).be.eql(3)
+    should(sheet.D7.v).be.eql('c2 end')
+
+    should(sheet.A8.v).be.eql('G2 count')
+    should(sheet.B8.v).be.eql(1)
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A9.v).be.eql('c2 last')
+    should(sheet.C9.v).be.eql('Footer')
+  })
+
+  it('block loop with a middle row followed by block loop nested in the end row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', items: [{ name: 'I1', value: 1 }, { name: 'I2', value: 2 }] },
+      { name: 'G2', items: [{ name: 'I3', value: 3 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-middle-row-and-nested-block-loop-in-end-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:D10')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the middle row before the inner loop is rendered once per iteration of the outer loop
+    should(sheet.A2.v).be.eql('G1 items')
+    should(sheet.B2.v).be.eql(2)
+
+    // the cells out of the inner loop are rendered in every iteration of the inner loop, with the data of the
+    // outer loop
+    should(sheet.A3.v).be.eql('G1 item')
+    should(sheet.B3.v).be.eql('I1')
+    should(sheet.A4.v).be.eql('I1 value')
+    should(sheet.B4.v).be.eql(1)
+    should(sheet.C4.v).be.eql(2)
+    should(sheet.D4).be.not.ok()
+
+    should(sheet.A5.v).be.eql('G1 item')
+    should(sheet.B5.v).be.eql('I2')
+    should(sheet.A6.v).be.eql('I2 value')
+    should(sheet.B6.v).be.eql(2)
+    should(sheet.C6.v).be.eql(2)
+    should(sheet.D6).be.not.ok()
+
+    should(sheet.A7).be.not.ok()
+    should(sheet.B7.v).be.eql('G2')
+
+    should(sheet.A8.v).be.eql('G2 items')
+    should(sheet.B8.v).be.eql(1)
+
+    should(sheet.A9.v).be.eql('G2 item')
+    should(sheet.B9.v).be.eql('I3')
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration of all the loops
+    should(sheet.A10.v).be.eql('I3 value')
+    should(sheet.B10.v).be.eql(3)
+    should(sheet.C10.v).be.eql(1)
+    should(sheet.D10.v).be.eql('Footer')
+  })
+
+  it('block loop and block loop nested that starts in the same row and ends in an earlier row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', items: [{ name: 'I1', value: 1 }, { name: 'I2', value: 2 }] },
+      { name: 'G2', items: [{ name: 'I3', value: 3 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-block-loop-same-start-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:C8')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+    should(sheet.C1.v).be.eql('I1')
+    should(sheet.A2.v).be.eql('I1 value')
+    should(sheet.B2.v).be.eql(1)
+
+    // the rows of the inner loop are rendered for each item, the cells of the outer loop in the start row are
+    // rendered for each item, with the data of the outer loop
+    should(sheet.A3).be.not.ok()
+    should(sheet.B3.v).be.eql('G1')
+    should(sheet.C3.v).be.eql('I2')
+    should(sheet.A4.v).be.eql('I2 value')
+    should(sheet.B4.v).be.eql(2)
+
+    // the end row of the outer loop is rendered once per group
+    should(sheet.A5.v).be.eql('G1 count')
+    should(sheet.B5.v).be.eql(2)
+    should(sheet.C5).be.not.ok()
+
+    should(sheet.A6).be.not.ok()
+    should(sheet.B6.v).be.eql('G2')
+    should(sheet.C6.v).be.eql('I3')
+    should(sheet.A7.v).be.eql('I3 value')
+    should(sheet.B7.v).be.eql(3)
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A8.v).be.eql('G2 count')
+    should(sheet.B8.v).be.eql(1)
+    should(sheet.C8.v).be.eql('Footer')
+  })
+
+  it('block loop and block loop nested in the same rows should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', items: [{ name: 'I1', value: 1 }, { name: 'I2', value: 2 }] },
+      { name: 'G2', items: [{ name: 'I3', value: 3 }, { name: 'I4', value: 4 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-block-loop-same-rows-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:D8')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+    should(sheet.C1.v).be.eql('I1')
+    should(sheet.A2.v).be.eql('I1 value')
+    should(sheet.B2.v).be.eql(1)
+    should(sheet.C2.v).be.eql(2)
+    should(sheet.D2).be.not.ok()
+
+    should(sheet.A3).be.not.ok()
+    should(sheet.B3.v).be.eql('G1')
+    should(sheet.C3.v).be.eql('I2')
+    should(sheet.A4.v).be.eql('I2 value')
+    should(sheet.B4.v).be.eql(2)
+    should(sheet.C4.v).be.eql(2)
+    should(sheet.D4).be.not.ok()
+
+    should(sheet.A5).be.not.ok()
+    should(sheet.B5.v).be.eql('G2')
+    should(sheet.C5.v).be.eql('I3')
+    should(sheet.A6.v).be.eql('I3 value')
+    should(sheet.B6.v).be.eql(3)
+    should(sheet.C6.v).be.eql(2)
+    should(sheet.D6).be.not.ok()
+
+    // the loops share a single loopRegion, the cell on the right of the outer loop (end row) is rendered just
+    // after the last item of the last group
+    should(sheet.A7).be.not.ok()
+    should(sheet.B7.v).be.eql('G2')
+    should(sheet.C7.v).be.eql('I4')
+    should(sheet.A8.v).be.eql('I4 value')
+    should(sheet.B8.v).be.eql(4)
+    should(sheet.C8.v).be.eql(2)
+    should(sheet.D8.v).be.eql('Footer')
+  })
+
+  it('block loop with condition in the middle rows and block loop nested in the first row of the condition should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const groups = [
+      { name: 'G1', show: true, items: [{ name: 'I1', value: 1 }, { name: 'I2', value: 2 }] },
+      { name: 'G2', show: false, items: [{ name: 'I3', value: 3 }] },
+      { name: 'G3', show: true, items: [{ name: 'I4', value: 4 }] }
+    ]
+
+    const { sheet } = await render('loop-block-with-condition-in-middle-rows-and-nested-block-loop-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:C12')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the condition is true, the rows of the inner loop are rendered for each item, the cells out of the inner
+    // loop are rendered with the data of the outer loop
+    should(sheet.A2.v).be.eql('G1 items')
+    should(sheet.B2.v).be.eql('I1')
+    should(sheet.A3.v).be.eql('I1 value')
+    should(sheet.B3.v).be.eql(1)
+    should(sheet.C3.v).be.eql(2)
+    should(sheet.A4.v).be.eql('G1 items')
+    should(sheet.B4.v).be.eql('I2')
+    should(sheet.A5.v).be.eql('I2 value')
+    should(sheet.B5.v).be.eql(2)
+    should(sheet.C5.v).be.eql(2)
+
+    should(sheet.A6.v).be.eql('G1 end')
+    should(sheet.C6).be.not.ok()
+
+    // the condition is false, the rows of the condition are not rendered
+    should(sheet.A7).be.not.ok()
+    should(sheet.B7.v).be.eql('G2')
+    should(sheet.A8.v).be.eql('G2 end')
+    should(sheet.C8).be.not.ok()
+
+    should(sheet.A9).be.not.ok()
+    should(sheet.B9.v).be.eql('G3')
+    should(sheet.A10.v).be.eql('G3 items')
+    should(sheet.B10.v).be.eql('I4')
+    should(sheet.A11.v).be.eql('I4 value')
+    should(sheet.B11.v).be.eql(4)
+    should(sheet.C11.v).be.eql(1)
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A12.v).be.eql('G3 end')
+    should(sheet.C12.v).be.eql('Footer')
+  })
+
+  it('block loop and block loop nested in the same rows with empty array in nested loop should render the rows of the nested loop once with empty data', async () => {
+    const groups = [
+      { name: 'G1', items: [{ name: 'I1', value: 1 }] },
+      { name: 'G2', items: [] },
+      { name: 'G3', items: [{ name: 'I2', value: 2 }] }
+    ]
+
+    const { sheet } = await render('loop-block-and-nested-block-loop-same-rows-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups
+    })
+
+    should(sheet['!ref']).be.eql('A1:D6')
+
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+    should(sheet.C1.v).be.eql('I1')
+    should(sheet.A2.v).be.eql('I1 value')
+    should(sheet.B2.v).be.eql(1)
+    should(sheet.C2.v).be.eql(1)
+    should(sheet.D2).be.not.ok()
+
+    // the nested loop has no items, its cells are rendered once with an empty item ({}), like a loop that is not
+    // nested (it keeps the rows). the static text of the cells is kept (" value" in A4)
+    should(sheet.A3).be.not.ok()
+    should(sheet.B3.v).be.eql('G2')
+    should(sheet.C3.v).be.eql('')
+    should(sheet.A4.v).be.eql(' value')
+    should(sheet.B4.v).be.eql('')
+    should(sheet.C4.v).be.eql(0)
+    should(sheet.D4).be.not.ok()
+
+    should(sheet.A5).be.not.ok()
+    should(sheet.B5.v).be.eql('G3')
+    should(sheet.C5.v).be.eql('I2')
+    should(sheet.A6.v).be.eql('I2 value')
+    should(sheet.B6.v).be.eql(2)
+    should(sheet.C6.v).be.eql(1)
+    should(sheet.D6.v).be.eql('Footer')
+  })
+
   it('block loop and row loop nested', async () => {
     const categories = [
       {
@@ -11027,6 +11571,169 @@ describe('xlsx generation - loops', () => {
     should(sheet.B13.v).be.eql(originalCategories[2].posts[1].name)
     should(sheet.C13.v).be.eql(originalCategories[2].posts[1].wordsCount)
     should(sheet.D13.v).be.eql(originalCategories[2].posts[1].author)
+  })
+
+  it('block loop and dynamic loop nested in a middle row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const { sheet } = await render('loop-block-and-nested-dynamic-loop-in-middle-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups: [
+        { name: 'G1', rows: [['a', 'b'], ['c', 'd']] },
+        { name: 'G2', rows: [['e']] }
+      ]
+    })
+
+    should(sheet['!ref']).be.eql('A1:D7')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the cells out of the dynamic loop are rendered in every row of it, with the data of the outer loop, the
+    // cell on the right is moved by the extra columns of the row
+    should(sheet.A2.v).be.eql('G1 cells')
+    should(sheet.B2.v).be.eql('a')
+    should(sheet.C2.v).be.eql('b')
+    should(sheet.D2.v).be.eql('G1 end')
+    should(sheet.A3.v).be.eql('G1 cells')
+    should(sheet.B3.v).be.eql('c')
+    should(sheet.C3.v).be.eql('d')
+    should(sheet.D3.v).be.eql('G1 end')
+
+    should(sheet.A4.v).be.eql('G1 total')
+    should(sheet.C4).be.not.ok()
+
+    should(sheet.A5).be.not.ok()
+    should(sheet.B5.v).be.eql('G2')
+    should(sheet.A6.v).be.eql('G2 cells')
+    should(sheet.B6.v).be.eql('e')
+    should(sheet.C6.v).be.eql('G2 end')
+    should(sheet.D6).be.not.ok()
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A7.v).be.eql('G2 total')
+    should(sheet.C7.v).be.eql('Footer')
+  })
+
+  it('block loop and dynamic loop nested in the end row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const { sheet } = await render('loop-block-and-nested-dynamic-loop-in-end-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups: [
+        { name: 'G1', rows: [['a', 'b'], ['c']] },
+        { name: 'G2', rows: [['d']] }
+      ]
+    })
+
+    should(sheet['!ref']).be.eql('A1:D5')
+
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the end row of the outer loop is repeated for the rows of the dynamic loop, the cells of the outer loop
+    // around the dynamic loop are rendered in every row of it
+    should(sheet.A2.v).be.eql('G1 values')
+    should(sheet.B2.v).be.eql('a')
+    should(sheet.C2.v).be.eql('b')
+    should(sheet.D2.v).be.eql('')
+    should(sheet.E2).be.not.ok()
+    should(sheet.A3.v).be.eql('G1 values')
+    should(sheet.B3.v).be.eql('c')
+    should(sheet.C3.v).be.eql('')
+    should(sheet.D3).be.not.ok()
+
+    should(sheet.A4).be.not.ok()
+    should(sheet.B4.v).be.eql('G2')
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last row of the dynamic loop, in
+    // the last iteration of the outer loop
+    should(sheet.A5.v).be.eql('G2 values')
+    should(sheet.B5.v).be.eql('d')
+    should(sheet.C5.v).be.eql('')
+    should(sheet.D5.v).be.eql('Footer')
+  })
+
+  it('block loop and vertical loop nested that ends in the end row should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const { sheet } = await render('loop-block-and-nested-vertical-loop-in-end-row-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups: [
+        { name: 'G1', items: [{ name: 'a', value: 1 }, { name: 'b', value: 2 }] },
+        { name: 'G2', items: [{ name: 'c', value: 3 }] }
+      ]
+    })
+
+    should(sheet['!ref']).be.eql('A1:D6')
+
+    // the cell on the left of the outer loop (start row) is rendered just in the first iteration
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the items of the vertical loop go to the right, the cells after it in the end row of the outer loop are
+    // moved by the extra columns
+    should(sheet.A2.v).be.eql('G1 names')
+    should(sheet.B2.v).be.eql('a')
+    should(sheet.C2.v).be.eql('b')
+    should(sheet.A3.v).be.eql('G1 values')
+    should(sheet.B3.v).be.eql(1)
+    should(sheet.C3.v).be.eql(2)
+    should(sheet.D3.v).be.eql('')
+    should(sheet.E3).be.not.ok()
+
+    should(sheet.A4).be.not.ok()
+    should(sheet.B4.v).be.eql('G2')
+    should(sheet.A5.v).be.eql('G2 names')
+    should(sheet.B5.v).be.eql('c')
+    should(sheet.C5).be.not.ok()
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A6.v).be.eql('G2 values')
+    should(sheet.B6.v).be.eql(3)
+    should(sheet.C6.v).be.eql('')
+    should(sheet.D6.v).be.eql('Footer')
+  })
+
+  it('block loop with condition in the middle rows and dynamic loop nested in the condition should preserve the content of cells that are not in the loops (left, right)', async () => {
+    const { sheet } = await render('loop-block-with-condition-in-middle-rows-and-nested-dynamic-loop-left-right-preserve', {
+      title: 'Report',
+      footer: 'Footer',
+      groups: [
+        { name: 'G1', show: true, rows: [['a', 'b'], ['c']] },
+        { name: 'G2', show: false, rows: [['d']] },
+        { name: 'G3', show: true, rows: [['e']] }
+      ]
+    })
+
+    should(sheet['!ref']).be.eql('A1:C13')
+
+    should(sheet.A1.v).be.eql('Report')
+    should(sheet.B1.v).be.eql('G1')
+
+    // the condition is true, the rows of the dynamic loop are rendered for each item
+    should(sheet.A2.v).be.eql('G1 values')
+    should(sheet.A3.v).be.eql('a')
+    should(sheet.B3.v).be.eql('b')
+    should(sheet.A4.v).be.eql('c')
+    should(sheet.B4).be.not.ok()
+    should(sheet.A5.v).be.eql('G1 end')
+    should(sheet.A6.v).be.eql('G1 total')
+    should(sheet.C6).be.not.ok()
+
+    // the condition is false, the rows of the condition are not rendered
+    should(sheet.A7).be.not.ok()
+    should(sheet.B7.v).be.eql('G2')
+    should(sheet.A8.v).be.eql('G2 total')
+    should(sheet.C8).be.not.ok()
+
+    should(sheet.A9).be.not.ok()
+    should(sheet.B9.v).be.eql('G3')
+    should(sheet.A10.v).be.eql('G3 values')
+    should(sheet.A11.v).be.eql('e')
+    should(sheet.A12.v).be.eql('G3 end')
+
+    // the cell on the right of the outer loop (end row) is rendered just in the last iteration
+    should(sheet.A13.v).be.eql('G3 total')
+    should(sheet.C13.v).be.eql('Footer')
   })
 
   it('row loop and row loop nested', async () => {
@@ -12250,6 +12957,31 @@ describe('xlsx generation - loops', () => {
     should(sheet.G13.v).be.eql(categories[2].posts[1].reviews[0].message)
     should(sheet.H13.v).be.eql('')
     should(sheet.I13.v).be.eql('')
+  })
+
+  it('row loop and row loop nested and row loop nested (all in the same row)', async () => {
+    const groups = [
+      { name: 'g1', items: [{ name: 'i1', values: ['v1', 'v2'] }, { name: 'i2', values: ['v3'] }] },
+      { name: 'g2', items: [{ name: 'i3', values: ['v4'] }] }
+    ]
+
+    const { sheet } = await render('loop-row-and-nested-row-loop-and-nested-row-loop', { groups })
+
+    should(sheet['!ref']).be.eql('A1:F4')
+
+    // a row for each item of the innermost loop, the items of the outer loops are repeated in their rows
+    const expectedRows = [
+      [groups[0].name, groups[0].items[0].name, groups[0].items[0].values[0]],
+      [groups[0].name, groups[0].items[0].name, groups[0].items[0].values[1]],
+      [groups[0].name, groups[0].items[1].name, groups[0].items[1].values[0]],
+      [groups[1].name, groups[1].items[0].name, groups[1].items[0].values[0]]
+    ]
+
+    for (const [idx, [group, item, value]] of expectedRows.entries()) {
+      should(sheet[`A${idx + 1}`].v).be.eql(group)
+      should(sheet[`B${idx + 1}`].v).be.eql(item)
+      should(sheet[`C${idx + 1}`].v).be.eql(value)
+    }
   })
 
   // #endregion nested cases: cells
@@ -14981,6 +15713,14 @@ describe('xlsx generation - loops', () => {
       ))
     })
   }
+
+  it('dynamic loop should throw when the data of the rows is not an array', async () => {
+    return should(render('loop-dynamic', { items: 'x' })).be.rejectedWith(/Invalid data to generate dynamic cells\. data for rows is not an array/)
+  })
+
+  it('dynamic loop should throw when an item of the rows (data of the columns) is not an array', async () => {
+    return should(render('loop-dynamic', { items: ['x'] })).be.rejectedWith(/Invalid data to generate dynamic cells\. data for columns is not an array/)
+  })
 
   // #endregion errors
 })

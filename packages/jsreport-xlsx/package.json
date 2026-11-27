@@ -17,6 +17,7 @@
   "main": "index.js",
   "files": [
     "lib",
+    "!lib/generation/design",
     "studio",
     "static",
     "index.js",

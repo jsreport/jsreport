@@ -1,4 +1,5 @@
 const { parseCellRef } = require('../../../cellUtils')
+const { isCellInLoop } = require('./logicBlocks')
 
 module.exports.addFormula = addFormula
 module.exports.addFormulaRefScopes = addFormulaRefScopes
@@ -54,29 +55,4 @@ function addFormulaRefScopes (formulas, loops) {
       cellRefPart.scopeLoopId = sharedLoop?.hierarchyId ?? null
     }
   }
-}
-
-function isCellInLoop (loop, cellNumbers) {
-  const { start, end } = loop.block
-
-  if (cellNumbers.rowNumber < start.rowNumber || cellNumbers.rowNumber > end.rowNumber) {
-    return false
-  }
-
-  if (loop.type === 'vertical') {
-    return (
-      cellNumbers.columnNumber >= start.columnNumber &&
-      cellNumbers.columnNumber <= end.columnNumber
-    )
-  }
-
-  if (cellNumbers.rowNumber === start.rowNumber && cellNumbers.columnNumber < start.columnNumber) {
-    return false
-  }
-
-  if (cellNumbers.rowNumber === end.rowNumber && cellNumbers.columnNumber > end.columnNumber) {
-    return false
-  }
-
-  return true
 }
