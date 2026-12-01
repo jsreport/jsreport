@@ -28,7 +28,7 @@
     "get-stream": "5.1.0",
     "node.extend.without.arrays": "1.1.6",
     "pify": "4.0.1",
-    "yauzl": "2.10.0",
+    "yauzl": "3.4.0",
     "zip": "1.2.0"
   },
   "devDependencies": {

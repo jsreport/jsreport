@@ -36,7 +36,7 @@
     "serve-static": "1.16.2",
     "simple-odata-server": "1.2.2",
     "stream-to-array": "2.3.0",
-    "yauzl": "2.10.0"
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@jsreport/jsreport-core": "4.11.3",
