@@ -1553,6 +1553,36 @@ describe('scripts', () => {
         e.property.should.be.eql('content')
       }
     })
+
+    it('should not be able to update response output with path outside temp directory in afterRender', async () => {
+      return should(reporter.render({
+        template: {
+          content: 'foo',
+          engine: 'none',
+          recipe: 'html',
+          scripts: [{
+            content: `async function afterRender(req, res) {
+              await res.output.update(${JSON.stringify(__filename)})
+            }`
+          }]
+        }
+      })).be.rejectedWith(/no valid source file path/i)
+    })
+
+    it('should not be able to parse response with output path outside temp directory in afterRender', async () => {
+      return should(reporter.render({
+        template: {
+          content: 'foo',
+          engine: 'none',
+          recipe: 'html',
+          scripts: [{
+            content: `async function afterRender(req, res) {
+              await res.parse({ meta: {}, output: { type: 'stream', filePath: ${JSON.stringify(__filename)} } })
+            }`
+          }]
+        }
+      })).be.rejectedWith(/no valid source file path/i)
+    })
   }
 })
 

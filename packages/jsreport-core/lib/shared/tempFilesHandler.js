@@ -76,13 +76,14 @@ module.exports.writeTempFileStream = async function writeTempFileStream (tempDir
 }
 
 module.exports.copyFileToTempFile = async function copyFileToTempFile (tempDirectory, srcFilePath, destFilenameOrFn, mode) {
+  const srcPathToFile = resolvePathInsideTempDirectory(tempDirectory, srcFilePath, 'No valid source file path')
   const { pathToFile, filename } = getTempFilePath(tempDirectory, destFilenameOrFn)
 
   await fsAsync.mkdir(tempDirectory, {
     recursive: true
   })
 
-  await fsAsync.copyFile(srcFilePath, pathToFile, mode)
+  await fsAsync.copyFile(srcPathToFile, pathToFile, mode)
 
   return {
     pathToFile,
@@ -92,19 +93,7 @@ module.exports.copyFileToTempFile = async function copyFileToTempFile (tempDirec
 
 function getTempFilePath (tempDirectory, filenameOrFn) {
   const filenameResult = typeof filenameOrFn === 'function' ? filenameOrFn(uuidv4()) : filenameOrFn
-
-  if (filenameResult == null || typeof filenameResult !== 'string' || filenameResult.trim().length === 0) {
-    throw new Error('No valid filename')
-  }
-
-  const pathToFile = path.resolve(tempDirectory, filenameResult)
-  const relativeTempPath = path.relative(tempDirectory, pathToFile)
-
-  // validates that the produced "pathToFile" is inside tempDirectory and does not escape from it
-  if (relativeTempPath === '' || relativeTempPath.startsWith('..') || path.isAbsolute(relativeTempPath)) {
-    throw new Error('No valid filename')
-  }
-
+  const pathToFile = resolvePathInsideTempDirectory(tempDirectory, filenameResult, 'No valid filename')
   const filename = path.basename(pathToFile)
 
   return {
@@ -151,4 +140,20 @@ async function writeFile (tempDirectory, filenameOrFn, content, opts, asStream =
       filename
     }
   }
+}
+
+function resolvePathInsideTempDirectory (tempDirectory, filePath, errorMessage) {
+  if (filePath == null || typeof filePath !== 'string' || filePath.trim().length === 0) {
+    throw new Error(errorMessage)
+  }
+
+  const resolvedPath = path.resolve(tempDirectory, filePath)
+  const relativeTempPath = path.relative(tempDirectory, resolvedPath)
+
+  // validates that the produced path is inside tempDirectory and does not escape from it
+  if (relativeTempPath === '' || relativeTempPath.startsWith('..') || path.isAbsolute(relativeTempPath)) {
+    throw new Error(errorMessage)
+  }
+
+  return resolvedPath
 }

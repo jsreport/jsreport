@@ -1,4 +1,5 @@
 const path = require('path')
+const fs = require('fs')
 const should = require('should')
 const extend = require('node.extend.without.arrays')
 const core = require('../../index')
@@ -817,6 +818,68 @@ describe('engine', () => {
             }
           })
           return res.content.toString()
+        }`,
+        engine: 'helpers',
+        recipe: 'html'
+      }
+    })
+
+    should(res.content.toString()).be.eql('foo')
+  })
+
+  it('should not be able to copy file outside temp directory using jsreport.copyFileToTempFile from helper', async () => {
+    return should(reporter.render({
+      template: {
+        content: 'content',
+        helpers: `async function a() {
+          const jsreport = require('jsreport-proxy')
+          await jsreport.copyFileToTempFile(${JSON.stringify(__filename)}, 'leak.txt')
+          const r = await jsreport.readTempFile('leak.txt')
+          return r.content.toString()
+        }`,
+        engine: 'helpers',
+        recipe: 'html'
+      }
+    })).be.rejectedWith(/no valid source file path/i)
+  })
+
+  it('should not be able to copy file outside temp directory using path traversal with jsreport.copyFileToTempFile from helper', async () => {
+    const outsideFilename = `outside-${Date.now()}.txt`
+    const outsideFilePath = path.join(reporter.options.tempDirectory, outsideFilename)
+
+    fs.writeFileSync(outsideFilePath, 'secret')
+
+    const traversalPath = [reporter.options.tempAutoCleanupDirectory, '..', outsideFilename].join(path.sep)
+
+    try {
+      await should(reporter.render({
+        template: {
+          content: 'content',
+          helpers: `async function a() {
+            const jsreport = require('jsreport-proxy')
+            await jsreport.copyFileToTempFile(${JSON.stringify(traversalPath)}, 'leak.txt')
+            const r = await jsreport.readTempFile('leak.txt')
+            return r.content.toString()
+          }`,
+          engine: 'helpers',
+          recipe: 'html'
+        }
+      })).be.rejectedWith(/no valid source file path/i)
+    } finally {
+      fs.rmSync(outsideFilePath, { force: true })
+    }
+  })
+
+  it('should be able to copy file inside temp directory using jsreport.copyFileToTempFile from helper', async () => {
+    const res = await reporter.render({
+      template: {
+        content: 'content',
+        helpers: `async function a() {
+          const jsreport = require('jsreport-proxy')
+          const { pathToFile } = await jsreport.writeTempFile('original.txt', 'foo')
+          await jsreport.copyFileToTempFile(pathToFile, 'copy.txt')
+          const r = await jsreport.readTempFile('copy.txt')
+          return r.content.toString()
         }`,
         engine: 'helpers',
         recipe: 'html'
