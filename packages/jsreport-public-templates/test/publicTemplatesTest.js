@@ -54,6 +54,34 @@ describe('public-templates', () => {
       .expect('foo')
   })
 
+  it('/public-templates without access_token should return 401 and not render unshared template', async () => {
+    await reporter.documentStore.collection('templates').insert({
+      name: 'foo',
+      engine: 'none',
+      recipe: 'html',
+      content: 'foo'
+    })
+
+    return supertest(reporter.express.app)
+      .get('/public-templates')
+      .expect(401)
+      .expect('Invalid access token or template is no longer shared')
+  })
+
+  it('/public-templates?access_token= (empty) should return 401 and not render unshared template', async () => {
+    await reporter.documentStore.collection('templates').insert({
+      name: 'foo',
+      engine: 'none',
+      recipe: 'html',
+      content: 'foo'
+    })
+
+    return supertest(reporter.express.app)
+      .get('/public-templates?access_token=')
+      .expect(401)
+      .expect('Invalid access token or template is no longer shared')
+  })
+
   it('/public-templates?access_token=<object> should not resolve', async () => {
     return supertest(reporter.express.app)
       .get(`/public-templates?access_token[$where]=${encodeURIComponent('(function(){throw new Error("VER:"+process.version)})()')}`)

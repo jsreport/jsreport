@@ -48,6 +48,10 @@ function routes (reporter) {
       // (via the default express extended query parsing)
       const accessToken = req.query.access_token?.toString()
 
+      if (accessToken == null || accessToken.trim() === '') {
+        return res.status(401).end('Invalid access token or template is no longer shared')
+      }
+
       templatesCol.findOne({ readSharingToken: accessToken }).then((template) => {
         if (!template) {
           return res.status(401).end('Invalid access token or template is no longer shared')
