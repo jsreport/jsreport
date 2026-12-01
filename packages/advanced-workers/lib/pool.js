@@ -1,19 +1,20 @@
+const REPLACE_RETRY_DELAY = 1000
+const REPLACE_RETRY_MAX_DELAY = 60000
+
 module.exports = ({
   createWorker,
-  numberOfWorkers,
-  initTimeout
+  numberOfWorkers
 }) => {
   return {
     init () {
       this.workers = []
       this.tasksQueue = []
-      this._pendingInitializedWorkersToEventualyCleanup = []
 
       const workersCreateFn = []
 
       for (let i = 0; i < numberOfWorkers; i++) {
         workersCreateFn.push(async () => {
-          const worker = createWorker(i)
+          const worker = this._createWorker(i)
           await worker.init()
           this.workers.push(worker)
         })
@@ -22,6 +23,8 @@ module.exports = ({
     },
 
     async close () {
+      this.closed = true
+
       for (const w of this.workers) {
         await w.close()
       }
@@ -45,18 +48,12 @@ module.exports = ({
         worker.lastUsed = new Date()
         return {
           release: async () => {
-            if (worker.needRestart || worker.running) {
-              this.workers = this.workers.filter(w => w !== worker)
-              worker.close()
-              const newWorker = createWorker(this.workers.length)
-              newWorker.isBusy = true
-              this.workers.push(newWorker)
-              await newWorker.init({ timeout: initTimeout })
-              newWorker.isBusy = false
+            if (worker.needRestart || worker.running || worker.exited) {
+              await this._replaceWorker(worker)
             } else {
               worker.isBusy = false
+              this._flushTasksQueue()
             }
-            this._flushTasksQueue()
           },
 
           execute: async (userData, options = {}) => {
@@ -98,6 +95,56 @@ module.exports = ({
           clearTimeout(timeoutId)
         }
       })
+    },
+
+    _createWorker (id) {
+      const worker = createWorker(id)
+      worker.id = id
+
+      worker.onUnexpectedExit(() => {
+        if (this.closed || worker.isBusy || !this.workers.includes(worker)) {
+          // a busy worker belongs to a request, let the execute fail right away
+          // and let its release handle replacing it
+          return
+        }
+
+        // the thread died while idle in the pool, replace it before anyone gets it
+        worker.isBusy = true
+        this._replaceWorker(worker)
+      })
+
+      return worker
+    },
+
+    async _replaceWorker (oldWorker, attempt = 0) {
+      if (this.closed) {
+        return
+      }
+
+      let newWorker
+
+      try {
+        newWorker = this._createWorker(oldWorker.id)
+        newWorker.isBusy = true
+        this.workers = this.workers.map(w => w === oldWorker ? newWorker : w)
+        oldWorker.close()
+        await newWorker.init()
+      } catch (e) {
+        if (this.closed) {
+          return
+        }
+
+        // wait longer after each failure, but never give up because that would lose the slot
+        const delay = Math.min(REPLACE_RETRY_DELAY * 2 ** attempt, REPLACE_RETRY_MAX_DELAY)
+
+        console.error(`Failed to start a new worker, trying again in ${delay}ms.`, e)
+
+        setTimeout(() => this._replaceWorker(newWorker || oldWorker, attempt + 1), delay).unref()
+        return
+      }
+
+      newWorker.isBusy = false
+      this._flushTasksQueue()
     },
 
     _flushTasksQueue () {

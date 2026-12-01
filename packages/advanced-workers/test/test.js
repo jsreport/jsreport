@@ -308,8 +308,143 @@ describe('advanced workers', () => {
     const worker = await workers.allocate()
     await worker.execute({})
 
-    // if the worker wouldnt be handling this case, there would be a ERR_MOCHA_MULTIPLE_DONE error so we just wait if it happens or not
+    // if the worker wouldn't be handling this case, there would be a ERR_MOCHA_MULTIPLE_DONE error so we just wait if it happens or not
     await new Promise((resolve) => setTimeout(() => resolve(), 100))
+  })
+
+  it('should replace worker that crashed after the response has been sent', async () => {
+    workers = Workers({ }, {
+      workerModule: path.join(__dirname, 'workers', 'crashAfterResponse.js'),
+      numberOfWorkers: 1
+    })
+    await workers.init()
+
+    const worker = await workers.allocate()
+    await worker.execute({ crashAfterResponse: true })
+    await worker.release()
+
+    // let the worker crash while it is idle in the pool
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    const worker2 = await workers.allocate({}, { timeout: 2000 })
+    const result = await worker2.execute({}, { timeout: 2000 })
+    await worker2.release()
+
+    result.should.be.eql('ok')
+  })
+
+  it('should fail fast when executing on worker that crashed while allocated', async () => {
+    workers = Workers({ }, {
+      workerModule: path.join(__dirname, 'workers', 'crashAfterResponse.js'),
+      numberOfWorkers: 1
+    })
+    await workers.init()
+
+    const worker = await workers.allocate()
+    await worker.execute({ crashAfterResponse: true })
+
+    // let the worker crash while it is still allocated
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    await worker.execute({}, { timeout: 2000 }).should.be.rejectedWith(/Worker unexpectedly exited/)
+    await worker.release()
+
+    const worker2 = await workers.allocate({}, { timeout: 2000 })
+    const result = await worker2.execute({}, { timeout: 2000 })
+    await worker2.release()
+
+    result.should.be.eql('ok')
+  })
+
+  it('should replace worker that crashed while allocated and was released without another execution', async () => {
+    workers = Workers({ }, {
+      workerModule: path.join(__dirname, 'workers', 'crashAfterResponse.js'),
+      numberOfWorkers: 1
+    })
+    await workers.init()
+
+    const worker = await workers.allocate()
+    await worker.execute({ crashAfterResponse: true })
+
+    // let the worker crash while it is still allocated
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    await worker.release()
+
+    const worker2 = await workers.allocate({}, { timeout: 2000 })
+    const result = await worker2.execute({}, { timeout: 2000 })
+    await worker2.release()
+
+    result.should.be.eql('ok')
+  })
+
+  it('should retry when starting the replacement of a crashed worker fails', async () => {
+    workers = Workers({ }, {
+      workerModule: path.join(__dirname, 'workers', 'crashAfterResponse.js'),
+      numberOfWorkers: 1
+    })
+    await workers.init()
+
+    const worker = await workers.allocate()
+
+    try {
+      process.env.ADVANCED_WORKERS_TEST_FAIL_INIT = 'true'
+      await worker.execute({ crashAfterResponse: true })
+      await worker.release()
+
+      // let the worker crash and its replacement fail to init
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    } finally {
+      delete process.env.ADVANCED_WORKERS_TEST_FAIL_INIT
+    }
+
+    const worker2 = await workers.allocate({}, { timeout: 5000 })
+    const result = await worker2.execute({}, { timeout: 2000 })
+    await worker2.release()
+
+    result.should.be.eql('ok')
+  })
+
+  it('should wait longer after each failed start of the replacement of a crashed worker', async () => {
+    workers = Workers({ }, {
+      workerModule: path.join(__dirname, 'workers', 'crashAfterResponse.js'),
+      numberOfWorkers: 1
+    })
+    await workers.init()
+
+    const worker = await workers.allocate()
+    const originalConsoleError = console.error
+    const retryMessages = []
+
+    console.error = (msg) => {
+      retryMessages.push(msg)
+    }
+
+    try {
+      process.env.ADVANCED_WORKERS_TEST_FAIL_INIT = 'true'
+      await worker.execute({ crashAfterResponse: true })
+      await worker.release()
+
+      // the first start and the first retry fail
+      while (retryMessages.length < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+
+      delete process.env.ADVANCED_WORKERS_TEST_FAIL_INIT
+
+      const worker2 = await workers.allocate({}, { timeout: 5000 })
+      const result = await worker2.execute({}, { timeout: 2000 })
+      await worker2.release()
+
+      result.should.be.eql('ok')
+    } finally {
+      console.error = originalConsoleError
+      delete process.env.ADVANCED_WORKERS_TEST_FAIL_INIT
+    }
+
+    retryMessages.length.should.be.eql(2)
+    retryMessages[0].should.containEql('trying again in 1000ms')
+    retryMessages[1].should.containEql('trying again in 2000ms')
   })
 
   it('release when execution in main thread', async () => {

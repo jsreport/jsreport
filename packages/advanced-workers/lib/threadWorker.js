@@ -15,6 +15,12 @@ function asyncAwaiter (id) {
   return awaiter
 }
 
+function createExitedError () {
+  const err = new Error('Worker unexpectedly exited')
+  err.code = 'WORKER_CRASHED'
+  return err
+}
+
 module.exports = ({
   worker,
   generalTimeout,
@@ -23,6 +29,9 @@ module.exports = ({
 }) => {
   let currentAsyncAwaiter
   let closingWhenWaitingForMainExecution
+  let exited = false
+  let closing = false
+  let unexpectedExitListener
 
   worker.on('message', (m) => {
     if (currentAsyncAwaiter) {
@@ -49,6 +58,12 @@ module.exports = ({
       }
 
       while (!isDone) {
+        if (exited) {
+          isDone = true
+          worker.unref()
+          return reject(createExitedError())
+        }
+
         currentAsyncAwaiter = asyncAwaiter()
         worker.postMessage(m)
         const workerResponse = await currentAsyncAwaiter.promise
@@ -121,7 +136,6 @@ module.exports = ({
 
   let closingAwaiter
   let closingTimeoutId
-  let exited = false
 
   worker.on('exit', (exitCode) => {
     exited = true
@@ -133,17 +147,19 @@ module.exports = ({
       closingTimeoutId = null
     } else {
       if (currentAsyncAwaiter && !currentAsyncAwaiter.isSettled) {
-        const err = new Error('Worker unexpectedly exited')
-        err.code = 'WORKER_CRASHED'
         currentAsyncAwaiter.resolve({
           workerCrashed: true,
-          err
+          err: createExitedError()
         })
         // cleanup to avoid a hanging promise
         currentAsyncAwaiter = null
       }
     }
     worker.unref()
+
+    if (!closing && unexpectedExitListener) {
+      unexpectedExitListener()
+    }
   })
 
   worker.on('error', (err) => {
@@ -165,6 +181,12 @@ module.exports = ({
   worker.unref()
 
   return {
+    get exited () {
+      return exited
+    },
+    onUnexpectedExit: (listener) => {
+      unexpectedExitListener = listener
+    },
     init: () => {
       return postAndWait({
         systemAction: 'init'
@@ -180,6 +202,8 @@ module.exports = ({
       if (exited) {
         return
       }
+
+      closing = true
 
       if (currentAsyncAwaiter && !currentAsyncAwaiter.isSettled) {
         const err = new Error('Worker aborted')

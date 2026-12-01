@@ -32,8 +32,7 @@ module.exports = (userOptions, {
     async init () {
       this.pool = pool({
         createWorker: (id) => createWorker(id),
-        numberOfWorkers,
-        initTimeout
+        numberOfWorkers
       })
       return this.pool.init()
     },

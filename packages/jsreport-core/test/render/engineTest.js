@@ -550,6 +550,43 @@ describe('engine', () => {
     }).then(() => reporter2.close())).be.rejectedWith(/timeout/)
   })
 
+  it('should render when previous helper crashed the worker after the response was sent', async () => {
+    const reporter2 = createReporter({
+      reportTimeout: 2000,
+      workers: { numberOfWorkers: 1 }
+    })
+
+    await reporter2.init()
+
+    try {
+      await reporter2.render({
+        template: {
+          content: '',
+          helpers: 'function a() { setTimeout(() => { [].reduce((a, b) => a + b) }, 300); return "foo" }',
+          engine: 'helpers',
+          recipe: 'html'
+        }
+      })
+
+      // the helper error is thrown after the response was sent,
+      // let the worker crash while it is idle in the pool
+      await new Promise((resolve) => setTimeout(resolve, 500))
+
+      const res = await reporter2.render({
+        template: {
+          content: '',
+          helpers: 'function a() { return "foo" }',
+          engine: 'helpers',
+          recipe: 'html'
+        }
+      })
+
+      should(res.content.toString()).be.eql('foo')
+    } finally {
+      await reporter2.close()
+    }
+  })
+
   it('should be able to reach buffer in global scope', async () => {
     const res = await reporter.render({
       template: {
