@@ -41,7 +41,7 @@
   },
   "dependencies": {
     "mkdirp": "0.5.1",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "wkhtmltopdf-installer": "0.3.2"
   },
   "devDependencies": {

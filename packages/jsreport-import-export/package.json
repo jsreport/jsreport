@@ -54,7 +54,7 @@
     "execa": "1.0.0",
     "mkdirp": "0.5.5",
     "mocha": "11.7.5",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "rimraf": "2.6.3",
     "should": "13.2.3",
     "standard": "16.0.4",

@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "async-replace-with-limit": "2.1.0",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "semaphore-async-await": "1.5.1"
   },
   "devDependencies": {

@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "html-to-text": "9.0.5",
-    "node.extend.without.arrays": "1.1.6"
+    "node.extend.without.arrays": "1.1.7"
   },
   "devDependencies": {
     "@jsreport/jsreport-core": "4.11.3",

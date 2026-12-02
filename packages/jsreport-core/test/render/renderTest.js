@@ -356,6 +356,26 @@ describe('render', () => {
     context.isChildRequest.should.be.true()
   })
 
+  it('should not pollute Object.prototype through __proto__ in template, options and context', () => {
+    const body = JSON.parse(`{
+      "template": { "__proto__": { "pollutedTemplate": "yes" } },
+      "options": { "__proto__": { "pollutedOptions": "yes" } },
+      "context": { "nested": { "__proto__": { "pollutedContext": "yes" } } }
+    }`)
+
+    try {
+      createRequest(body)
+
+      should({}.pollutedTemplate).be.undefined()
+      should({}.pollutedOptions).be.undefined()
+      should({}.pollutedContext).be.undefined()
+    } finally {
+      delete Object.prototype.pollutedTemplate
+      delete Object.prototype.pollutedOptions
+      delete Object.prototype.pollutedContext
+    }
+  })
+
   it('should detect initial data on current request correctly', async () => {
     let data
     let childOriginalInputDataIsEmpty
