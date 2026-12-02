@@ -36,7 +36,7 @@
     "lodash.debounce": "4.0.8",
     "lodash.omit": "4.5.0",
     "mkdirp": "1.0.4",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "p-map": "4.0.0",
     "rimraf": "5.0.5",
     "socket.io": "4.8.1"

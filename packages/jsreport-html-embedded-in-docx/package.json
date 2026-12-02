@@ -27,7 +27,7 @@
     "@jsreport/office": "4.3.1",
     "html-docx-js-typescript": "0.1.5",
     "juice": "9.0.0",
-    "node.extend.without.arrays": "1.1.6"
+    "node.extend.without.arrays": "1.1.7"
   },
   "devDependencies": {
     "@jsreport/jsreport-core": "4.11.3",

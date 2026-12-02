@@ -37,7 +37,7 @@
     "merge2": "1.3.0",
     "moment": "2.31.0",
     "nanoid": "3.3.18",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "semaphore-async-await": "1.5.1",
     "string-pixel-width": "1.10.0",
     "string-replace-async": "2.0.0",

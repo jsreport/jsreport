@@ -79,7 +79,7 @@
     "handlebars": "4.7.10",
     "mkdirp": "0.5.5",
     "mocha": "11.7.5",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "rimraf": "2.6.3",
     "should": "13.2.3",
     "sinon": "4.4.0",

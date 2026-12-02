@@ -26,7 +26,7 @@
     "axios": "1.20.0",
     "form-data": "4.0.6",
     "get-stream": "5.1.0",
-    "node.extend.without.arrays": "1.1.6",
+    "node.extend.without.arrays": "1.1.7",
     "pify": "4.0.1",
     "yauzl": "3.4.0",
     "zip": "1.2.0"
