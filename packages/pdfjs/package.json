@@ -13,8 +13,8 @@
   "dependencies": {
     "@jsreport/node-signpdf": "1.4.3",
     "crypto-js": "4.2.0",
-    "parse-color": "1.0.0",
-    "jimp": "1.6.1"
+    "jpeg-js": "0.4.4",
+    "parse-color": "1.0.0"
   },
   "devDependencies": {
     "mocha": "11.7.5",

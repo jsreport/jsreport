@@ -1,4 +1,4 @@
-const { Jimp } = require('jimp')
+const jpeg = require('jpeg-js')
 const zlib = require('zlib')
 const PDF = require('../object')
 const { getObjectsRecursive } = require('../parser/parser')
@@ -89,11 +89,11 @@ async function processXObject (xobj, name, xobjectNamesToDelete, processedXObjec
   }
 
   if (options.convertImagesToJpeg !== false) {
-    await imageToJpeg(xobj, options)
+    imageToJpeg(xobj, options)
   }
 }
 
-async function imageToJpeg (xobj, options) {
+function imageToJpeg (xobj, options) {
   if (xobj.properties.get('Subtype')?.name !== 'Image' || xobj.properties.get('Filter')?.name !== 'FlateDecode') {
     return
   }
@@ -115,11 +115,11 @@ async function imageToJpeg (xobj, options) {
     }
   }
 
-  const contentBuf = zlib.unzipSync(xobj.content.content)
-
-  // Jimp expects RGBA, but we have RGB
-  const rgb = contentBuf
-  const rgba = Buffer.alloc(xobj.properties.get('Width') * xobj.properties.get('Height') * 4)
+  const width = xobj.properties.get('Width')
+  const height = xobj.properties.get('Height')
+  const rgb = zlib.unzipSync(xobj.content.content)
+  // The JPEG encoder expects RGBA data.
+  const rgba = Buffer.alloc(width * height * 4)
 
   for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
     rgba[j] = rgb[i] // R
@@ -128,8 +128,7 @@ async function imageToJpeg (xobj, options) {
     rgba[j + 3] = 255 // A (opaque)
   }
 
-  const jimpImage = new Jimp({ data: rgba, width: xobj.properties.get('Width'), height: xobj.properties.get('Height') })
-  const content = await jimpImage.getBuffer('image/jpeg', { quality: options.jpegQuality || 60 })
+  const { data: content } = jpeg.encode({ data: rgba, width, height }, options.jpegQuality || 60)
 
   const newContent = zlib.deflateSync(content, { level: zlib.constants.Z_BEST_COMPRESSION })
 
