@@ -1,6 +1,8 @@
 const path = require('path')
 
 module.exports = (options) => {
+  enableExternalModules()
+
   const customTempDirectory = getCustomTempDirectory()
 
   if (customTempDirectory) {
@@ -111,6 +113,32 @@ function prepareJsreport (options) {
   return function () {
     return require('../runtime/runtimeJsreport')(options)
   }
+}
+
+// allow require of modules installed in the node_modules next to the executable (cwd),
+// and allow those external modules to require the modules bundled inside the executable.
+// the env var is also inherited by worker threads and child processes
+function enableExternalModules () {
+  const Module = require('module')
+  const nodePathSeparator = process.platform === 'win32' ? ';' : ':'
+  const currentPaths = process.env.NODE_PATH != null && process.env.NODE_PATH !== '' ? process.env.NODE_PATH.split(nodePathSeparator) : []
+
+  const pathsToAdd = [
+    path.join(process.cwd(), 'node_modules'),
+    path.join(path.dirname(process.pkg.defaultEntrypoint), 'node_modules')
+  ].filter((p) => !currentPaths.includes(p))
+
+  if (pathsToAdd.length === 0) {
+    return
+  }
+
+  if (typeof Module._initPaths !== 'function') {
+    throw new Error('Module._initPaths is not available in this version of Node!, it is needed to allow require of external modules outside of the executable, make sure to compile with node version in which Module._initPaths is supported')
+  }
+
+  process.env.NODE_PATH = [...currentPaths, ...pathsToAdd].join(nodePathSeparator)
+
+  Module._initPaths()
 }
 
 function getCustomTempDirectory () {

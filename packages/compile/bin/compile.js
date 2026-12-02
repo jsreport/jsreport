@@ -32,7 +32,7 @@ const argv = require('yargs')
   .options('n', {
     alias: 'nodeVersion',
     desc: 'The node version to compile against with',
-    default: '18'
+    default: '26'
   })
   .help()
   .example('$0')

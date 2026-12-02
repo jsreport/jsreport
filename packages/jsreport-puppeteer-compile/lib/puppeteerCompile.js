@@ -13,7 +13,7 @@ module.exports = async function (reporter, definition) {
       fs.unlinkSync(path.join(chromePath, 'interactive_ui_tests.exe'))
     }
 
-    const pathToChromeZip = path.join(reporter.options.tempDirectory, 'chrome.zip')
+    const pathToChromeArchive = path.join(reporter.options.tempDirectory, 'chrome.tar.gz')
 
     let chromeDirectory
 
@@ -25,14 +25,14 @@ module.exports = async function (reporter, definition) {
       chromeDirectory = path.dirname(chromeExecutablePath)
     }
 
-    await compress(chromeDirectory, pathToChromeZip)
+    await compress(chromeDirectory, pathToChromeArchive)
 
     reporter.compilation.value('chromeExeName', chromeExecutableName)
-    reporter.compilation.resourceInTemp('chrome.zip', pathToChromeZip)
+    reporter.compilation.resourceInTemp('chrome.tar.gz', pathToChromeArchive)
   }
 
   if (reporter.execution) {
-    const zipPath = reporter.execution.resourceTempPath('chrome.zip')
+    const archivePath = reporter.execution.resourceTempPath('chrome.tar.gz')
 
     reporter.options.chrome = reporter.options.chrome || {}
     reporter.options.chrome.launchOptions = reporter.options.chrome.launchOptions || {}
@@ -44,7 +44,7 @@ module.exports = async function (reporter, definition) {
       return
     }
     reporter.options.chrome.launchOptions.executablePath = path.join(
-      path.dirname(zipPath),
+      path.dirname(archivePath),
       'chrome',
       chromeExeName
     )
@@ -56,7 +56,7 @@ module.exports = async function (reporter, definition) {
 
     reporter.initializeListeners.add('chrome exe', async () => {
       reporter.logger.debug('chrome decompress started')
-      await decompress(zipPath, reporter.options.chrome.launchOptions.executablePath)
+      await decompress(archivePath, reporter.options.chrome.launchOptions.executablePath)
       reporter.logger.debug('chrome decompress finished')
     })
   }

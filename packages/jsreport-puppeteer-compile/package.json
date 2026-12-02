@@ -22,9 +22,8 @@
     "test": "mocha test --timeout 15000 && standard"
   },
   "dependencies": {
-    "archiver": "7.0.1",
-    "extract-zip": "2.0.1",
-    "shortid": "2.2.16"
+    "shortid": "2.2.16",
+    "tar": "7.5.24"
   },
   "devDependencies": {
     "@jsreport/jsreport-chrome-pdf": "4.5.0",

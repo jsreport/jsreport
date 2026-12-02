@@ -4,7 +4,7 @@ require('should')
 describe('single executable', () => {
   function createReporter () {
     return JsReport()
-      .use(require('../'))
+      .use(require('../')())
       .use(require('@jsreport/jsreport-chrome-pdf')({
         launchOptions: {
           args: ['--no-sandbox']
@@ -12,17 +12,21 @@ describe('single executable', () => {
       }))
   }
 
-  it('should add zip file', async function () {
+  it('should add chrome archive', async function () {
     this.timeout(60000)
 
     let reporter = createReporter()
 
-    let pathToZip
+    let pathToArchive
+    const values = {}
 
     reporter.compilation = {
       resource () {},
       resourceInTemp (name, path) {
-        pathToZip = path
+        pathToArchive = path
+      },
+      value (name, value) {
+        values[name] = value
       }
     }
 
@@ -32,7 +36,10 @@ describe('single executable', () => {
 
     reporter.execution = {
       resourceTempPath () {
-        return pathToZip
+        return pathToArchive
+      },
+      value (name) {
+        return values[name]
       }
     }
 

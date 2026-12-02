@@ -2,35 +2,28 @@ const util = require('util')
 const fs = require('fs')
 const path = require('path')
 const shortid = require('shortid')
-const archiver = require('archiver')
-const extract = require('extract-zip')
+const tar = require('tar')
 const renameAsync = util.promisify(fs.rename)
 
 module.exports.compress = async (dir, out) => {
-  const ws = fs.createWriteStream(out)
-
-  return new Promise((resolve, reject) => {
-    const archive = archiver('zip')
-    archive.on('error', reject)
-    archive.on('end', resolve)
-    archive.pipe(ws)
-    archive.directory(dir, false)
-    archive.finalize()
-  })
+  // portable omits system specific metadata (uid, gid, ...), the file modes and symlinks are kept
+  // so the chrome executable stays executable after the extraction
+  await tar.c({ gzip: true, portable: true, file: out, cwd: dir }, ['.'])
 }
 
-module.exports.decompress = async (zipPath, chromeExePath) => {
-  const finalChromePath = path.join(path.dirname(zipPath), 'chrome')
+module.exports.decompress = async (archivePath, chromeExePath) => {
+  const finalChromePath = path.join(path.dirname(archivePath), 'chrome')
 
   // we will write everything to a extract temp directory first
   // to ensure that parallel execution of the exe works
-  const extractTmpPath = path.join(path.dirname(zipPath), `~chrome-${shortid()}`)
+  const extractTmpPath = path.join(path.dirname(archivePath), `~chrome-${shortid()}`)
 
   if (fs.existsSync(extractTmpPath)) {
     throw new Error(`Temporary extract directory "${extractTmpPath}" exists`)
   }
 
-  await extract(zipPath, { dir: extractTmpPath, defaultFileMode: 0o777 })
+  await fs.promises.mkdir(extractTmpPath, { recursive: true })
+  await tar.x({ file: archivePath, cwd: extractTmpPath })
 
   await checkAndHandleRename(extractTmpPath, finalChromePath, chromeExePath)
 }

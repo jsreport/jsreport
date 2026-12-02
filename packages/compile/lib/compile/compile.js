@@ -5,7 +5,7 @@ const util = require('util')
 const path = require('path')
 const shortid = require('shortid')
 const fs = require('fs')
-const pkg = require('@bjrmatos/pkg')
+const pkg = require('@yao-pkg/pkg')
 const rimraf = require('rimraf')
 const rimrafAsync = util.promisify(rimraf)
 const readFileAsync = util.promisify(fs.readFile)
@@ -325,7 +325,10 @@ async function compileExe (label, config, options) {
   filesToIgnore.push('**/node_modules/typescript/**')
   filesToIgnore.push('**/node_modules/phantomjs/**')
   filesToIgnore.push('**/node_modules/phantomjs-prebuilt/**')
-  filesToIgnore.push('packages/**/.DS_Store')
+  // NOTE: pkg matches the ignore patterns against the absolute path of every file (using picomatch),
+  // this means negated patterns (!pattern) can not be used (they would match almost everything),
+  // patterns for project files need to be absolute and folders need to end with /**
+  filesToIgnore.push('**/.DS_Store')
   filesToIgnore.push(`**/node_modules/**/{${ignoredConfigFiles.join(',')}}`)
   filesToIgnore.push('**/node_modules/**/*.{markdown,md,mkd,ts,d.ts,js.flow,coffee,swp,tgz,sh}')
   filesToIgnore.push('**/*.{map,css.map,js.map,min.js.map}')
@@ -334,41 +337,52 @@ async function compileExe (label, config, options) {
   filesToIgnore.push('**/node_modules/bluebird/js/browser/**')
   filesToIgnore.push('**/node_modules/buble/bin/**')
   filesToIgnore.push('**/node_modules/pkg-fetch/**')
-  filesToIgnore.push('**/node_modules/@bjrmatos/pkg/**')
+  filesToIgnore.push('**/node_modules/@yao-pkg/**')
   filesToIgnore.push('**/node_modules/socket.io-client/dist/**')
   filesToIgnore.push('**/node_modules/@jsreport/exceljs/dist/**')
-  filesToIgnore.push('**/node_modules/mingo/dist/**')
-  filesToIgnore.push('!**/node_modules/mingo/dist/mingo.js')
+  filesToIgnore.push('**/node_modules/mingo/dist/!(mingo.js)')
+  filesToIgnore.push('**/node_modules/mingo/dist/*/**')
   filesToIgnore.push('**/node_modules/hdr-histogram-js/dist/**')
   filesToIgnore.push('**/node_modules/hdr-histogram-js/benchmark/**')
   filesToIgnore.push('**/node_modules/hdr-histogram-js/**/*.spec.js')
-  filesToIgnore.push('**/node_modules/opentype.js/dist/**')
-  filesToIgnore.push('!**/node_modules/opentype.js/dist/opentype.js')
+  filesToIgnore.push('**/node_modules/opentype.js/dist/!(opentype.js)')
+  filesToIgnore.push('**/node_modules/opentype.js/dist/*/**')
   filesToIgnore.push('**/node_modules/diff2html/bundles/css/**')
   filesToIgnore.push('**/node_modules/source-map/dist/**')
   filesToIgnore.push('**/node_modules/buble/dist/buble.es.js')
   filesToIgnore.push('**/node_modules/async/dist/async.min.js')
   filesToIgnore.push('**/node_modules/pako/dist/**')
-  filesToIgnore.push('**/node_modules/handlebars/{bin,lib,print-script}')
-  filesToIgnore.push('!**/node_modules/handlebars/lib/index.js')
-  filesToIgnore.push('**/node_modules/handlebars/dist/**')
-  filesToIgnore.push('!**/node_modules/handlebars/dist/cjs')
+  filesToIgnore.push('**/node_modules/handlebars/{bin,print-script}/**')
+  filesToIgnore.push('**/node_modules/handlebars/print-script')
+  filesToIgnore.push('**/node_modules/handlebars/lib/!(index.js)')
+  filesToIgnore.push('**/node_modules/handlebars/lib/*/**')
+  filesToIgnore.push('**/node_modules/handlebars/dist/!(cjs)')
+  filesToIgnore.push('**/node_modules/handlebars/dist/!(cjs)/**')
   filesToIgnore.push('**/node_modules/silent-spawn/WinRun.exe')
 
   filesToIgnore = config.extensions.reduce((acu, ext) => {
-    const rootDir = path.relative(process.cwd(), ext.directory)
+    const extDir = ext.directory.replace(/\\/g, '/')
 
-    acu.push(path.join(rootDir, 'studio'))
-    acu.push(`!${path.join(rootDir, 'studio/main.js')}`)
-    acu.push(`!${path.join(rootDir, 'studio/main.css')}`)
+    acu.push(`${extDir}/studio/!(main.js|main.css)`)
+    acu.push(`${extDir}/studio/*/**`)
 
     if (ext.name === 'studio') {
-      acu.push(path.join(rootDir, 'src'))
-      acu.push(path.join(rootDir, 'webpack'))
+      acu.push(`${extDir}/src/**`)
+      acu.push(`${extDir}/webpack/**`)
     }
 
     return acu
   }, filesToIgnore)
+
+  // NOTE: extensions in the packages folder are resolved through the workspace symlinks
+  // and pkg does not always include their package.json, so we add them explicitly
+  config.extensions.forEach((ext) => {
+    const packageJsonPath = path.join(ext.directory, 'package.json')
+
+    if (fs.existsSync(packageJsonPath)) {
+      assets.push(path.relative(process.cwd(), packageJsonPath))
+    }
+  })
 
   if (Object.keys(config.resources).length > 0) {
     Object.keys(config.resources).filter((rName) => {
@@ -413,13 +427,6 @@ async function compileExe (label, config, options) {
 
   execArgs.push('--config')
   execArgs.push(pkfConfigJSONPath)
-
-  if (options.debug) {
-    execArgs.push('--vfsOutput')
-    execArgs.push(path.join(process.cwd(), 'vfs.json'))
-  }
-
-  execArgs.push('--externalModules')
 
   execArgs.push('--output')
   execArgs.push(options.output)
