@@ -5,6 +5,8 @@ const path = require('path')
 const zlib = require('zlib')
 const { createHash } = require('crypto')
 const should = require('should')
+const PDFXref = require('../lib/object/xref')
+const Lexer = require('../lib/parser/lexer')
 
 describe('pdfjs', () => {
   it('append should add whole document', async () => {
@@ -1013,6 +1015,36 @@ describe('pdfjs', () => {
     fs.writeFileSync('out.pdf', buffer)
     const { catalog } = await validate(buffer)
     catalog.properties.get('Pages').object.properties.get('Kids').should.have.length(1)
+  })
+
+  it('preserves page order when appending a PDF with multiple xref stream ranges', async () => {
+    // xref stream with /Index [0 3 4 5 10 4], catalog, pages and the last page are compressed in an object stream after the gaps,
+    // pages have MediaBox widths 601, 602, 603 so the order can be checked
+    const source = fs.readFileSync(path.join(__dirname, 'xref-stream-index-ranges.pdf'))
+    const document = new Document()
+    document.append(new External(source))
+
+    const result = new External(await document.asBuffer())
+    result.pages.map((page) => page.properties.get('MediaBox')[2]).should.eql([601, 602, 603])
+  })
+
+  it('reads xref streams with omitted type or generation fields', () => {
+    // two entries because a wrong entry size misaligns only the entries after the first one
+    for (const [widths, entries] of [
+      ['1 1 0', [1, 42, 1, 43]],
+      ['0 1 0', [42, 43]]
+    ]) {
+      const compressed = zlib.deflateSync(Buffer.from(entries))
+      const stream = Buffer.concat([
+        Buffer.from(`3 0 obj\n<< /Type /XRef /Size 3 /Index [1 2] /W [${widths}] /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`),
+        compressed,
+        Buffer.from('\nendstream\nendobj\n')
+      ])
+
+      const xref = PDFXref.parseXrefObject(null, new Lexer(stream))
+      should(xref.getOffset(1)).eql(42)
+      should(xref.getOffset(2)).eql(43)
+    }
   })
 
   it('pdf/A basic', async () => {

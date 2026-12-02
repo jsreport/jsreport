@@ -116,39 +116,37 @@ module.exports = class PDFXref {
 
     xref.trailer = obj.properties
 
-    const index = obj.properties.get('Index')
-    const start = index ? index[0] : 0
-    const w = obj.properties.get('W')
-    const typeSize = w[0] || 1
-    const offsetSize = w[1] || 2
-    const genSize = w[2] || 1
-    const len = stream.length / (typeSize + offsetSize + genSize)
-    let pos = 0
-    for (let i = 0; i < len; ++i) {
-      const type = readUint(stream, pos, typeSize)
-      pos += typeSize
-      const offset = readUint(stream, pos, offsetSize)
-      pos += offsetSize
-      switch (type) {
-        case 0: // free
-          pos += genSize
-          continue // skip type 0 entries (free entries)
-        case 1: // normal
-          xref.add(start + i, {
-            offset
-          })
-          pos += genSize
-          break
-        case 2: // compressed
-          xref.add(start + i, {
-            compressed: true,
-            id: offset,
-            ix: readUint(stream, pos, genSize)
-          })
-          pos += genSize
-          break
-        default:
-          continue
+    const [typeSize, offsetSize, genSize] = obj.properties.get('W')
+    const entrySize = typeSize + offsetSize + genSize
+    // zero or negative entry size would loop forever
+    if (!(entrySize > 0)) {
+      throw new Error('Invalid xref stream entry size')
+    }
+
+    // without /Index the entries are numbered sequentially from 0, the same as the default [0 Size]
+    const index = obj.properties.get('Index') || []
+    let nextRange = 0
+    let id = 0
+    let rangeEnd = 0
+    // truncated last entry is still read, the missing bytes are read as zeros
+    for (let pos = 0; pos < stream.length; pos += entrySize, id++) {
+      // move to the next /Index range when the current one is exhausted, extra entries keep the sequential numbering
+      while (id === rangeEnd && nextRange + 1 < index.length) {
+        id = index[nextRange++]
+        rangeEnd = id + index[nextRange++]
+      }
+
+      // omitted type field defaults to type 1 (uncompressed object)
+      const type = typeSize === 0 ? 1 : readUint(stream, pos, typeSize)
+      const offset = readUint(stream, pos + typeSize, offsetSize)
+      if (type === 1) {
+        xref.add(id, { offset })
+      } else if (type === 2) {
+        xref.add(id, {
+          compressed: true,
+          id: offset,
+          ix: readUint(stream, pos + typeSize + offsetSize, genSize)
+        })
       }
     }
 

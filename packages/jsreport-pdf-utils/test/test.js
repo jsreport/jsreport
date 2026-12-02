@@ -30,6 +30,7 @@ describe('pdf utils', () => {
     jsreport.use(require('@jsreport/jsreport-handlebars')())
     jsreport.use(require('@jsreport/jsreport-jsrender')())
     jsreport.use(require('@jsreport/jsreport-scripts')())
+    jsreport.use(require('@jsreport/jsreport-static-pdf')())
     jsreport.use(require('../')())
     jsreport.use(require('@jsreport/jsreport-child-templates')())
     jsreport.use(require('@jsreport/jsreport-phantom-pdf')())
@@ -1896,6 +1897,27 @@ describe('pdf utils', () => {
 
     const acroForm = doc.catalog.properties.get('AcroForm').object
     should(acroForm).not.be.null()
+  })
+
+  it('pdfSign should sign a static PDF with multiple xref stream ranges', async () => {
+    const result = await jsreport.render({
+      template: {
+        content: ' ',
+        engine: 'none',
+        recipe: 'static-pdf',
+        staticPdf: {
+          pdfAsset: { content: fs.readFileSync(path.join(__dirname, '../../pdfjs/test/xref-stream-index-ranges.pdf')) }
+        },
+        pdfSign: {
+          certificateAsset: {
+            content: fs.readFileSync(path.join(__dirname, 'certificate.p12')),
+            password: 'node-signpdf'
+          }
+        }
+      }
+    })
+
+    extractSignature(result.content).signature.should.not.be.empty()
   })
 
   it('pdfSign should throw nice error when cert too long for placeholder', async () => {
