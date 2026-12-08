@@ -36,6 +36,7 @@ module.exports = class Container {
     this.logDriver = container.logDriver
     this.logOpt = container.logOpt || { 'max-size': '1m', 'max-file': '10' }
     this.sharedTempHostBindMountRootPath = container.sharedTempHostBindMountRootPath
+    this.sharedTempRewriteRootPathTo = container.sharedTempRewriteRootPathTo
     this.tempDirectory = tempDirectory
 
     this.url = `http://${hostIp}:${port}`
@@ -51,11 +52,7 @@ module.exports = class Container {
       await execAsync(`docker rm -f ${this.id}`)
     } catch (e) {}
 
-    try {
-      await fs.rm(`${this.sharedTempHostBindMountRootPath}/${this.id}`, { recursive: true, force: true })
-    } catch (e) {
-      // there can be collision with reaper
-    }
+    await this._prepareSharedTemp()
 
     let runCMD = `docker run -d -p ${this.port}:${this.exposedPort}`
 
@@ -68,6 +65,8 @@ module.exports = class Container {
 
     // the .config .local .cache are needed for unoconv, I wasn't able to find different way to configure libre office to use different location for temps
     runCMD += ` --network=${this.network} --tmpfs=/root/.npm --tmpfs=/tmp/jsreport --tmpfs=/root/.config --tmpfs=/root/.local --tmpfs=/root/.cache --name ${this.id} --read-only`
+    // the same for the jsreport user the worker image runs with, mode=1777 because tmpfs over a dir existing in the image is otherwise owned by root
+    runCMD += ' --tmpfs=/home/jsreport/.npm:mode=1777 --tmpfs=/home/jsreport/.config:mode=1777 --tmpfs=/home/jsreport/.local:mode=1777 --tmpfs=/home/jsreport/.cache:mode=1777'
 
     runCMD += ` --memory="${this.memory}" --memory-swap="${this.memorySwap}" --cpus="${this.cpus}"`
 
@@ -124,11 +123,7 @@ module.exports = class Container {
       return Promise.resolve(this)
     }
 
-    try {
-      await fs.rm(`${this.sharedTempHostBindMountRootPath}/${this.id}`, { recursive: true, force: true })
-    } catch (e) {
-      // there can be collision with reaper
-    }
+    await this._prepareSharedTemp()
 
     this.logger.debug(`Restarting docker container ${this.id} (${this.url}) (in progress)`)
 
@@ -143,6 +138,23 @@ module.exports = class Container {
       e.message = `Error while re-starting docker container ${this.id} (${this.url}). ${e.message}`
       throw e
     }
+  }
+
+  async _prepareSharedTemp () {
+    const sharedTempPath = `${this.sharedTempRewriteRootPathTo}/${this.id}`
+
+    try {
+      await fs.rm(sharedTempPath, { recursive: true, force: true })
+    } catch (e) {
+      // there can be collision with reaper
+    }
+
+    // the bind mount source needs to exist before the container starts, otherwise docker creates it owned by root
+    // and the worker running as non root user can not write to it.
+    // 777 because the jsreport main app can run with a different user than the worker
+    const autoCleanupPath = `${sharedTempPath}/autocleanup`
+    await fs.mkdir(autoCleanupPath, { recursive: true })
+    await fs.chmod(autoCleanupPath, 0o777)
   }
 
   async remove () {
