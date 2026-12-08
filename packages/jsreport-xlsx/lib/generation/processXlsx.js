@@ -7,6 +7,7 @@ const preprocess = require('./preprocess/preprocess')
 const postprocess = require('./postprocess/postprocess')
 const { createIdCollectionManager } = require('./idManager')
 const { createFileChanges } = require('./fileChanges')
+const dataTemplate = require('./dataTemplate')
 const { parseXML, contentIsXML, isWorksheetFile, getStyleFile, serializeXmlAsHandlebarsSafeOutput } = require('../utils')
 const generationUtils = require('../generationUtils')
 const cellUtils = require('../cellUtils')
@@ -95,22 +96,28 @@ module.exports = (reporter) => async (inputs, req) => {
 
     await preprocess(files, sharedData)
 
-    const dataTemplateParts = []
+    const dataTemplateNodes = []
 
     for (const [filePath, fileMeta] of sharedData.fileDataMap) {
       if (!fileMeta.dataTemplate) {
         continue
       }
 
-      dataTemplateParts.push(`{{#xlsxContext type="file" path="${filePath}"}}\n${fileMeta.dataTemplate}\n{{/xlsxContext}}`)
+      dataTemplateNodes.push(
+        dataTemplate.start(`{{#xlsxContext type="file" path="${filePath}"}}`),
+        fileMeta.dataTemplate,
+        dataTemplate.end('{{/xlsxContext}}')
+      )
+
       delete fileMeta.dataTemplate
     }
 
-    let dataTemplateToRender = ''
-
-    if (dataTemplateParts.length > 0) {
-      dataTemplateToRender = `{{#xlsxContext type="global" dataTemplate=true}}\n${dataTemplateParts.join('\n')}\n{{/xlsxContext}}`
+    if (dataTemplateNodes.length > 0) {
+      dataTemplateNodes.unshift(dataTemplate.start('{{#xlsxContext type="global" dataTemplate=true}}'))
+      dataTemplateNodes.push(dataTemplate.end('{{/xlsxContext}}'))
     }
+
+    const dataTemplateToRender = dataTemplate.render(dataTemplateNodes)
 
     reporter.logger.debug('Executing template evaluation for xlsx dynamic parts in the generation step', req)
 

@@ -6,6 +6,11 @@ module.exports.createLogicBlocks = createLogicBlocks
 // is rendered, nested items are put as children of its parent item
 function createLogicBlocks () {
   const items = []
+  // the last item registered for each hierarchyId, for the top level and for the children of each item.
+  // the parent of an item is the last registered item of its parent hierarchyId, so we can find it
+  // without searching in the items
+  const lastTopItems = new Map()
+  const lastChildItems = new WeakMap()
   // the arguments (data and hash options written by the user) of the logic blocks,
   // they are evaluated once before the calls of the logic block
   const argsByKey = new Map()
@@ -25,53 +30,47 @@ function createLogicBlocks () {
     // position of the block in the template, the id is the position of the item in the tree (the same
     // block can be evaluated many times, for example when it is inside a loop)
     register (logicBlockItem) {
-      const parentLogicBlockItem = getParentItem(items, logicBlockItem, 'hierarchyId')
+      const parentLogicBlockItem = getParentItem(lastTopItems, lastChildItems, logicBlockItem.hierarchyId)
       const container = parentLogicBlockItem != null ? parentLogicBlockItem.children : items
 
       logicBlockItem.id = `${parentLogicBlockItem != null ? `${parentLogicBlockItem.id}#` : ''}${container.length}`
 
       container.push(logicBlockItem)
+
+      let lastItems = lastTopItems
+
+      if (parentLogicBlockItem != null) {
+        lastItems = lastChildItems.get(parentLogicBlockItem)
+
+        if (lastItems == null) {
+          lastItems = new Map()
+          lastChildItems.set(parentLogicBlockItem, lastItems)
+        }
+      }
+
+      lastItems.set(logicBlockItem.hierarchyId, logicBlockItem)
     }
   }
 }
 
-function getParentItem (items, childLogicBlockItem, targetId) {
-  const parentTargetId = childLogicBlockItem[targetId].split('#').slice(0, -1).join('#')
+function getParentItem (lastTopItems, lastChildItems, hierarchyId) {
+  assertOk(typeof hierarchyId === 'string', 'hierarchyId should be a string')
 
-  if (parentTargetId === '') {
-    return
-  }
+  const idParts = hierarchyId.split('#')
+  let lastItems = lastTopItems
+  let targetId = ''
+  let item
 
-  return getItemById(items, { idName: targetId, idValue: parentTargetId })
-}
+  for (let i = 0; i < idParts.length - 1; i++) {
+    targetId = i === 0 ? idParts[i] : `${targetId}#${idParts[i]}`
+    item = lastItems?.get(targetId)
 
-function getItemById (items, { idName, idValue }) {
-  assertOk(idName === 'hierarchyId' || idName === 'id', 'idName should be either "hierarchyId" or "id"')
-  assertOk(typeof idValue === 'string', 'idValue should be a string')
-
-  const idParts = idValue.split('#')
-  let ctx = { children: items }
-  let targetIdValue = ''
-  let parent
-
-  while (idParts.length > 0) {
-    const idx = idParts.shift()
-
-    targetIdValue = targetIdValue !== '' ? `${targetIdValue}#${idx}` : `${idx}`
-
-    const matches = ctx.children.filter((c) => c[idName] === targetIdValue)
-    const result = matches[matches.length - 1]
-
-    if (result == null) {
-      break
+    if (item == null) {
+      return
     }
 
-    ctx = result
-
-    if (idParts.length === 0) {
-      parent = ctx
-    }
+    lastItems = lastChildItems.get(item)
   }
 
-  return parent
+  return item
 }

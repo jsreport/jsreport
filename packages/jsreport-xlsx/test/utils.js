@@ -308,8 +308,15 @@ function validateXml (filePath, fileContent) {
   }
 }
 
-// validates that rows in sheetData are in ascending order, that cells inside a row
-// are in ascending order and that the cells refs match the row they belong to
+// the max row and column allowed by Excel (row 1048576, column XFD)
+const MAX_ROW_NUMBER = 1048576
+const MAX_COLUMN_NUMBER = 16384
+
+// validates that:
+// - rows in sheetData are in ascending order
+// - cells inside a row are in ascending order
+// - cells refs match the row they belong
+// - rows and cells are inside the limits of Excel
 function validateSheetRefs (filePath, sheetDoc) {
   const sheetDataEl = sheetDoc.getElementsByTagName('sheetData')[0]
 
@@ -335,6 +342,10 @@ function validateSheetRefs (filePath, sheetDoc) {
     }
 
     const rowNumber = parseInt(rowRef, 10)
+
+    if (rowNumber > MAX_ROW_NUMBER) {
+      fail(`row with ref "${rowNumber}" is out of the limits of Excel (max row is ${MAX_ROW_NUMBER})`)
+    }
 
     if (rowNumber <= prevRowNumber) {
       fail(`row with ref "${rowNumber}" found after row with ref "${prevRowNumber}", rows should be in ascending order`)
@@ -362,6 +373,10 @@ function validateSheetRefs (filePath, sheetDoc) {
       }
 
       const columnNumber = parseCell(cellRef)[0] + 1
+
+      if (columnNumber > MAX_COLUMN_NUMBER) {
+        fail(`cell with ref "${cellRef}" is out of the limits of Excel (max column is XFD)`)
+      }
 
       if (columnNumber <= prevColumnNumber) {
         fail(`cell with ref "${cellRef}" found after cell with ref "${prevCellRef}" in row "${rowNumber}", cells should be in ascending order`)

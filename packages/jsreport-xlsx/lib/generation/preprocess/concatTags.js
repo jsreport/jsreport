@@ -5,8 +5,12 @@
 module.exports = ({ files }) => {
   for (const f of files.filter(f => f.path.endsWith('.xml'))) {
     const doc = f.doc
-    const generalTextElements = doc.getElementsByTagName('t')
-    const drawingTextElements = doc.getElementsByTagName('a:t')
+    // convert the node list (which is a live list) to a normal array to
+    // keep the logic running fast, we editing the document here, and when we do that
+    // with a live list it continue to scan the whole document when we read the .length,
+    // we avoid that using plain arrays
+    const generalTextElements = Array.from(doc.getElementsByTagName('t'))
+    const drawingTextElements = Array.from(doc.getElementsByTagName('a:t'))
     concatTextNodes(doc, generalTextElements)
     concatTextNodes(doc, drawingTextElements)
   }
@@ -30,18 +34,14 @@ function concatTextNodes (doc, elements) {
         validSiblings = elements[i].parentNode.previousSibling === elements[i - 1].parentNode
       } else {
         // ignore w:proofErr, w:bookmarkStart and other similar self-closed siblings tags
-        let currentNode = elements[i].parentNode
-        const previousSiblings = []
+        const currentNode = elements[i].parentNode
+        const previousNode = elements[i - 1].parentNode
 
-        while (currentNode && currentNode.previousSibling != null) {
-          if (currentNode.previousSibling.localName === 'r') {
-            previousSiblings.push(currentNode.previousSibling)
-          }
-
-          currentNode = currentNode.previousSibling
-        }
-
-        validSiblings = previousSiblings.some((s) => s === elements[i - 1].parentNode)
+        validSiblings = (
+          previousNode !== currentNode &&
+          previousNode.localName === 'r' &&
+          previousNode.parentNode === currentNode.parentNode
+        )
       }
     }
 
