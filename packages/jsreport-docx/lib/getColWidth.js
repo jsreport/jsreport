@@ -9,5 +9,5 @@ module.exports = function getColWidth (colWidthInput) {
 
   const valueInEMU = targetWidth.unit === 'cm' ? cmToEMU(targetWidth.value) : pxToEMU(targetWidth.value)
 
-  return emuToTOAP(valueInEMU)
+  return Math.round(emuToTOAP(valueInEMU))
 }
