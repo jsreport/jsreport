@@ -134,9 +134,15 @@ module.exports = class Container {
 
       await this.waitForPing()
       await this._init()
-    } catch (e) {
-      e.message = `Error while re-starting docker container ${this.id} (${this.url}). ${e.message}`
-      throw e
+    } catch (restartErr) {
+      this.logger.warn(`Restarting docker container ${this.id} (${this.url}) failed, removing it and starting a new one. ${restartErr.message}`)
+
+      try {
+        await this.start()
+      } catch (e) {
+        e.message = `Error while re-starting docker container ${this.id} (${this.url}). ${e.message}`
+        throw e
+      }
     }
   }
 

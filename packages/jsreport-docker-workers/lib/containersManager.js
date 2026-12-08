@@ -1,6 +1,9 @@
 const createContainersPool = require('./docker/containersPool')
 const createBusyQueue = require('./busyQueue')
 
+const restartRetryDelay = 1000
+const maxRestartRetryDelay = 30000
+
 module.exports = ({
   hostIp,
   network,
@@ -185,12 +188,15 @@ module.exports = ({
     container.numberOfRestarts++
 
     container.restartPromise = Promise.resolve(onRecycle({ container, originalTenant })).then(async () => {
+      let attempt = 0
+
       while (true) {
         try {
           await container.restart()
           return container
         } catch (e) {
           logger.error(`Restarting container ${container.id} (${container.url}) (failed) ${e.stack}`)
+          await new Promise((resolve) => setTimeout(resolve, Math.min(restartRetryDelay * 2 ** attempt++, maxRestartRetryDelay)))
         }
       }
     }).then(() => {

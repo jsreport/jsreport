@@ -1,4 +1,5 @@
 const createContainersManager = require('../lib/containersManager')
+const Container = require('../lib/docker/container')
 const reporter = require('@jsreport/jsreport-core')()
 
 describe('containers manager', () => {
@@ -79,6 +80,17 @@ describe('containers manager', () => {
     await containersManager.recycle({ container })
     container.numberOfRestarts.should.be.eql(1)
     container.numberOfRequests.should.be.eql(0)
+  })
+
+  it('container restart should start a new container when docker restart fails', async () => {
+    const container = new Container({ id: 'this_missing_id_causes_restart_failure', logger: reporter.logger, container: {} })
+    let started = false
+    container._prepareSharedTemp = async () => {}
+    container.start = async () => { started = true }
+
+    await container.restart()
+
+    started.should.be.true()
   })
 
   it('release should decrease number of requests', async () => {
