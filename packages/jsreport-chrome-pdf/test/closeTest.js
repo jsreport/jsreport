@@ -267,6 +267,56 @@ describe('chrome close', () => {
         browsers[0].proc.signals.should.be.eql(['SIGKILL'])
       })
 
+      it('should replace the browser after a protocol error and serve the next render', async () => {
+        let calls = 0
+
+        conversionImpl = async ({ getBrowser }) => {
+          await getBrowser()
+
+          if (calls++ === 0) {
+            const err = new Error('Protocol error (Page.printToPDF): Printing failed')
+            err.name = 'ProtocolError'
+            throw err
+          }
+
+          return output()
+        }
+
+        const execute = createStrategy(chromePoolStrategy, { numberOfWorkers: 1 })
+
+        await render(execute).should.be.rejectedWith(/Printing failed/)
+
+        const result = await render(execute)
+
+        result.type.should.be.eql('pdf')
+        browsers.should.have.length(2)
+        browsers[0].proc.signals.should.be.eql(['SIGKILL'])
+      })
+
+      it('should keep the browser after a non protocol error', async () => {
+        let calls = 0
+
+        conversionImpl = async ({ getBrowser }) => {
+          await getBrowser()
+
+          if (calls++ === 0) {
+            throw new Error('net::ERR_NAME_NOT_RESOLVED')
+          }
+
+          return output()
+        }
+
+        const execute = createStrategy(chromePoolStrategy, { numberOfWorkers: 1 })
+
+        await render(execute).should.be.rejectedWith(/ERR_NAME_NOT_RESOLVED/)
+
+        const result = await render(execute)
+
+        result.type.should.be.eql('pdf')
+        browsers.should.have.length(1)
+        browsers[0].proc.signals.should.be.eql([])
+      })
+
       it('should not launch a browser while the worker closes', async () => {
         timeoutOnFirstRender()
 

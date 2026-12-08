@@ -21,6 +21,7 @@ module.exports = ({ reporter, puppeteer, options }) => {
     let releaseBrowser
     let crashError = false
     let timeoutError = false
+    let protocolError = false
 
     const pageSource = await preparePageSource(reporter, imageExecution, allowLocalFilesAccess, conversionOptions, res)
 
@@ -73,11 +74,16 @@ module.exports = ({ reporter, puppeteer, options }) => {
         crashError = true
       } else if (err.workerTimeout) {
         timeoutError = true
+      } else if (isProtocolError(err)) {
+        // the browser can get into a state in which every protocol call fails
+        // (for example "Page.printToPDF: Printing failed"), we don't want to keep such instance in the pool
+        protocolError = true
+        reporter.logger.warn(`Chrome protocol error, the browser instance will be replaced: ${err.message}`, req)
       }
 
       throw err
     } finally {
-      if ((crashError || timeoutError) && browserInfo) {
+      if ((crashError || timeoutError || protocolError) && browserInfo) {
         recycleBrowser(puppeteer, browserInfo, launchOptions, { isClosing }).catch(() => {}).then(() => {
           tryFlushTasksQueue(puppeteer, pool, tasksQueue)
         })
@@ -124,6 +130,14 @@ module.exports = ({ reporter, puppeteer, options }) => {
   }
 
   return execute
+}
+
+function isProtocolError (err) {
+  return err != null && (
+    err.name === 'ProtocolError' ||
+    err.name === 'TargetCloseError' ||
+    err.name === 'ConnectionClosedError'
+  )
 }
 
 async function createBrowser (puppeteer, browserInfo, launchOptions) {
