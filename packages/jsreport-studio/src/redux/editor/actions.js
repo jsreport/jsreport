@@ -668,14 +668,22 @@ export function run (params = {}, opts = {}) {
             }
           },
           onReport: (reportFileInfo) => {
-            if (targetType === 'download') {
+            // browsers without inline pdf viewer (chrome on android) can't display pdf, so we download it instead
+            const pdfNotSupported = navigator.pdfViewerEnabled === false && reportFileInfo.contentType?.startsWith('application/pdf')
+
+            if (targetType === 'download' || pdfNotSupported) {
               fileSaver.saveAs(new Blob([reportFileInfo.rawData.buffer], {
                 type: reportFileInfo.contentType
               }), reportFileInfo.filename)
+            }
+
+            if (targetType === 'download') {
               return
             }
 
-            const reportSrc = URL.createObjectURL(toFile(reportFileInfo))
+            const reportSrc = pdfNotSupported
+              ? URL.createObjectURL(new Blob(textAsHtmlParts('This browser can\'t display PDF, the report was downloaded instead.'), { type: 'text/html' }))
+              : URL.createObjectURL(toFile(reportFileInfo))
 
             if (targetType === 'window') {
               previewWindow.location.href = reportSrc

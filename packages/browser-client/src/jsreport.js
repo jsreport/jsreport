@@ -70,6 +70,13 @@ class RenderResponse {
     title
   } = { }) {
     const blob = await this.response.blob()
+
+    // browsers without inline pdf viewer (chrome on android) can't display pdf, so we download it instead
+    if (navigator.pdfViewerEnabled === false && blob.type.startsWith('application/pdf')) {
+      saveAs(blob, `${title || 'report'}.pdf`)
+      return null
+    }
+
     const objectURL = URL.createObjectURL(blob, windowName, windowFeatures)
 
     const previewURL = window.URL.createObjectURL(new Blob([`
