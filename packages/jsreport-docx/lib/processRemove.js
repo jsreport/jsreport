@@ -1,5 +1,5 @@
 const { DOMParser } = require('@xmldom/xmldom')
-const { nodeListToArray, getClosestEl } = require('./utils')
+const { nodeListToArray, getClosestEl, findChildNode } = require('./utils')
 
 const removeCommentRegExp = /__docxRemove(\d+)__/
 
@@ -65,12 +65,6 @@ module.exports = function processRemove (removeMap, xmlStr) {
       }
 
       if (removeData.target === 'column') {
-        // the comment can be already detached when an earlier call removed the same column,
-        // this happens when the call is inside a loop row (it is executed once per row)
-        if (!isAttached(commentEl, doc)) {
-          continue
-        }
-
         const cellEl = getClosestEl(commentEl, targetElName)
         const tableEl = cellEl != null ? getClosestEl(cellEl, 'w:tbl') : null
 
@@ -82,7 +76,7 @@ module.exports = function processRemove (removeMap, xmlStr) {
         removeTableColumn(tableEl, cellEl)
 
         // the call was in a merged cell that was kept (only its span was reduced)
-        if (isAttached(commentEl, doc)) {
+        if (cellEl.parentNode != null) {
           removeComment()
         }
 
@@ -114,11 +108,11 @@ function removeTableColumn (tableEl, cellEl) {
     return
   }
 
+  // the column is identified by its grid column index (not the cell position),
+  // because the cell position for the same column can change across rows (gridBefore, gridSpan)
   const columnIdx = cellLayout.start
 
-  removeGridColumn(tableEl, columnIdx)
-
-  for (const currentRowEl of getDirectChildren(tableEl, 'w:tr')) {
+  for (const currentRowEl of findChildNode('w:tr', tableEl, true)) {
     const layout = getRowCellsLayout(currentRowEl)
 
     if (columnIdx < layout.gridBefore) {
@@ -134,7 +128,7 @@ function removeTableColumn (tableEl, cellEl) {
       } else {
         currentRowEl.removeChild(targetCell.cellEl)
 
-        if (getDirectChildren(currentRowEl, 'w:tc').length === 0) {
+        if (findChildNode('w:tc', currentRowEl, true).length === 0) {
           tableEl.removeChild(currentRowEl)
         }
       }
@@ -147,19 +141,55 @@ function removeTableColumn (tableEl, cellEl) {
     }
   }
 
-  const remainingRowEls = getDirectChildren(tableEl, 'w:tr')
+  const remainingRowEls = findChildNode('w:tr', tableEl, true)
 
   if (remainingRowEls.length === 0) {
     tableEl.parentNode.removeChild(tableEl)
     return
   }
 
-  const gridColWidths = getGridColEls(tableEl).map((gridColEl) => getIntAttr(gridColEl, 'w:w', 0))
+  const tblGridEl = findChildNode('w:tblGrid', tableEl)
+  const gridColEls = tblGridEl != null ? findChildNode('w:gridCol', tblGridEl, true) : []
+  const removedGridColEl = gridColEls[columnIdx]
+
+  // remove the w:gridCol and distribute its width into the remaining columns
+  // (in proportion to their widths) so the table keeps its total width
+  if (removedGridColEl != null) {
+    const removedWidth = getIntAttr(removedGridColEl, 'w:w', 0)
+
+    tblGridEl.removeChild(removedGridColEl)
+    gridColEls.splice(columnIdx, 1)
+
+    if (gridColEls.length > 0 && removedWidth > 0) {
+      const widths = gridColEls.map((el) => getIntAttr(el, 'w:w', 0))
+      const remainingTotal = widths.reduce((acc, w) => acc + w, 0)
+      let distributed = 0
+
+      const newWidths = widths.map((w) => {
+        const extra = remainingTotal > 0
+          ? Math.floor(removedWidth * (w / remainingTotal))
+          : Math.floor(removedWidth / widths.length)
+
+        distributed += extra
+
+        return w + extra
+      })
+
+      // the rounding remainder goes to the last column
+      newWidths[newWidths.length - 1] += removedWidth - distributed
+
+      gridColEls.forEach((el, idx) => {
+        el.setAttribute('w:w', newWidths[idx].toString())
+      })
+    }
+  }
+
+  const gridColWidths = gridColEls.map((gridColEl) => getIntAttr(gridColEl, 'w:w', 0))
 
   for (const currentRowEl of remainingRowEls) {
     for (const item of getRowCellsLayout(currentRowEl).cells) {
-      const tcPrEl = getDirectChildren(item.cellEl, 'w:tcPr')[0]
-      const tcWEl = tcPrEl != null ? getDirectChildren(tcPrEl, 'w:tcW')[0] : null
+      const tcPrEl = findChildNode('w:tcPr', item.cellEl)
+      const tcWEl = tcPrEl != null ? findChildNode('w:tcW', tcPrEl) : null
 
       if (tcWEl == null) {
         continue
@@ -179,61 +209,21 @@ function removeTableColumn (tableEl, cellEl) {
   }
 }
 
-// removes the w:gridCol at the index and distributes its width into the remaining columns
-// (in proportion to their widths) so the table keeps its total width
-function removeGridColumn (tableEl, columnIdx) {
-  const gridColEls = getGridColEls(tableEl)
-  const targetGridColEl = gridColEls[columnIdx]
-
-  if (targetGridColEl == null) {
-    return
-  }
-
-  const removedWidth = getIntAttr(targetGridColEl, 'w:w', 0)
-
-  targetGridColEl.parentNode.removeChild(targetGridColEl)
-
-  const remainingGridColEls = gridColEls.filter((el) => el !== targetGridColEl)
-
-  if (remainingGridColEls.length === 0 || removedWidth === 0) {
-    return
-  }
-
-  const widths = remainingGridColEls.map((el) => getIntAttr(el, 'w:w', 0))
-  const remainingTotal = widths.reduce((acc, w) => acc + w, 0)
-  let distributed = 0
-
-  const newWidths = widths.map((w) => {
-    const extra = remainingTotal > 0
-      ? Math.floor(removedWidth * (w / remainingTotal))
-      : Math.floor(removedWidth / widths.length)
-
-    distributed += extra
-
-    return w + extra
-  })
-
-  // the rounding remainder goes to the last column
-  newWidths[newWidths.length - 1] += removedWidth - distributed
-
-  remainingGridColEls.forEach((el, idx) => {
-    el.setAttribute('w:w', newWidths[idx].toString())
-  })
-}
-
+// returns the grid columns that each cell of the row covers (start index and span),
+// taking into account the w:gridBefore/w:gridAfter of the row and the w:gridSpan of the cells
 function getRowCellsLayout (rowEl) {
-  const trPrEl = getDirectChildren(rowEl, 'w:trPr')[0]
-  const gridBeforeEl = trPrEl != null ? getDirectChildren(trPrEl, 'w:gridBefore')[0] : null
-  const gridAfterEl = trPrEl != null ? getDirectChildren(trPrEl, 'w:gridAfter')[0] : null
+  const trPrEl = findChildNode('w:trPr', rowEl)
+  const gridBeforeEl = trPrEl != null ? findChildNode('w:gridBefore', trPrEl) : null
+  const gridAfterEl = trPrEl != null ? findChildNode('w:gridAfter', trPrEl) : null
   const gridBefore = getIntVal(gridBeforeEl, 0)
   const gridAfter = getIntVal(gridAfterEl, 0)
 
   const cells = []
   let current = gridBefore
 
-  for (const cellEl of getDirectChildren(rowEl, 'w:tc')) {
-    const tcPrEl = getDirectChildren(cellEl, 'w:tcPr')[0]
-    const gridSpanEl = tcPrEl != null ? getDirectChildren(tcPrEl, 'w:gridSpan')[0] : null
+  for (const cellEl of findChildNode('w:tc', rowEl, true)) {
+    const tcPrEl = findChildNode('w:tcPr', cellEl)
+    const gridSpanEl = tcPrEl != null ? findChildNode('w:gridSpan', tcPrEl) : null
     const span = Math.max(getIntVal(gridSpanEl, 1), 1)
 
     cells.push({ cellEl, gridSpanEl, start: current, span })
@@ -249,11 +239,6 @@ function getRowCellsLayout (rowEl) {
     cells,
     end: current
   }
-}
-
-function getGridColEls (tableEl) {
-  const tblGridEl = getDirectChildren(tableEl, 'w:tblGrid')[0]
-  return tblGridEl != null ? getDirectChildren(tblGridEl, 'w:gridCol') : []
 }
 
 // decrements the w:val of the element, or removes the element when there is nothing left
@@ -274,10 +259,6 @@ function decrementIntValEl (el) {
   el.setAttribute('w:val', (value - 1).toString())
 }
 
-function getDirectChildren (el, nodeName) {
-  return nodeListToArray(el.childNodes).filter((childEl) => childEl.nodeName === nodeName)
-}
-
 function getIntVal (el, defaultValue) {
   return el != null ? getIntAttr(el, 'w:val', defaultValue) : defaultValue
 }
@@ -285,18 +266,4 @@ function getIntVal (el, defaultValue) {
 function getIntAttr (el, attrName, defaultValue) {
   const value = parseInt(el.getAttribute(attrName), 10)
   return isNaN(value) ? defaultValue : value
-}
-
-function isAttached (el, doc) {
-  let currentEl = el
-
-  while (currentEl != null) {
-    if (currentEl === doc.documentElement) {
-      return true
-    }
-
-    currentEl = currentEl.parentNode
-  }
-
-  return false
 }

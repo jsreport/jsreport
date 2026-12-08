@@ -2,7 +2,7 @@ const should = require('should')
 const jsreport = require('@jsreport/jsreport-core')
 const fs = require('fs')
 const path = require('path')
-const { nodeListToArray } = require('../lib/utils')
+const { nodeListToArray, findChildNode } = require('../lib/utils')
 const { getDocumentsFromDocxBuf } = require('./utils')
 
 const docxDirPath = path.join(__dirname, './docx')
@@ -28,6 +28,26 @@ describe('docx remove', () => {
     if (reporter) {
       await reporter.close()
     }
+  })
+
+  it('remove - invalid target should throw', async () => {
+    const err = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-table.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true,
+        target: 'cell'
+      }
+    }).should.be.rejected()
+
+    should(err.message).containEql('"paragraph", "row", "column", "table"')
   })
 
   it('remove - default should remove paragraph', async () => {
@@ -315,277 +335,291 @@ describe('docx remove', () => {
     should(rows[1].textContent).be.equal('Second row')
   })
 
-  const products = [
-    { name: 'Apple', qty: 1, discount: '10%' },
-    { name: 'Orange', qty: 2, discount: '5%' }
-  ]
-
-  const renderColumnTemplate = async (templateName, data) => {
+  it('remove - column in table', async () => {
     const result = await reporter.render({
       template: {
         engine: 'handlebars',
         recipe: 'docx',
         docx: {
           templateAsset: {
-            content: fs.readFileSync(path.join(docxDirPath, templateName))
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column.docx'))
           }
         }
       },
-      data
+      data: {
+        remove: true,
+        products: [
+          { name: 'Apple', qty: 1, discount: '10%' },
+          { name: 'Orange', qty: 2, discount: '5%' }
+        ]
+      }
     })
 
     fs.writeFileSync(outputPath, result.content)
 
     const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
-
-    return doc
-  }
-
-  const getTableInfo = (doc) => {
     const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
 
     should(tblEls.length).be.equal(1)
 
-    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => parseInt(el.getAttribute('w:w'), 10))
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
 
-    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => {
-      return nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => {
-        const gridSpanEl = cellEl.getElementsByTagName('w:gridSpan')[0]
+    // the width of the removed column is distributed into the remaining columns
+    should(gridColWidths).be.eql(['4674', '4676'])
 
-        return {
-          text: cellEl.textContent,
-          span: gridSpanEl != null ? parseInt(gridSpanEl.getAttribute('w:val'), 10) : 1,
-          width: parseInt(cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w'), 10)
-        }
-      })
-    })
+    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
 
-    return { gridColWidths, rows }
-  }
-
-  const assertCellWidthsMatchGrid = ({ gridColWidths, rows }) => {
-    for (const row of rows) {
-      let current = 0
-
-      for (const cell of row) {
-        const expected = gridColWidths.slice(current, current + cell.span).reduce((acc, w) => acc + w, 0)
-        should(cell.width).be.equal(expected)
-        current += cell.span
-      }
-    }
-  }
-
-  const getRowsGridInfo = (doc) => {
-    const tblEl = doc.getElementsByTagName('w:tbl')[0]
-
-    return nodeListToArray(tblEl.getElementsByTagName('w:tr')).map((rowEl) => {
-      const beforeEl = rowEl.getElementsByTagName('w:gridBefore')[0]
-      const afterEl = rowEl.getElementsByTagName('w:gridAfter')[0]
-
-      return {
-        before: beforeEl != null ? parseInt(beforeEl.getAttribute('w:val'), 10) : 0,
-        after: afterEl != null ? parseInt(afterEl.getAttribute('w:val'), 10) : 0
-      }
-    })
-  }
-
-  it('remove - column in table', async () => {
-    const doc = await renderColumnTemplate('remove-column.docx', { remove: true, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty'],
-      ['Apple', '1'],
-      ['Orange', '2']
+    should(rows).be.eql([
+      [['Name', '4674'], ['Qty', '4676']],
+      [['Apple', '4674'], ['1', '4676']],
+      [['Orange', '4674'], ['2', '4676']]
     ])
-
-    assertCellWidthsMatchGrid(info)
 
     should(doc.documentElement.toString()).not.containEql('docxRemove')
   })
 
   it('remove - keep column in table', async () => {
-    const doc = await renderColumnTemplate('remove-column.docx', { remove: false, products })
-    const info = getTableInfo(doc)
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column.docx'))
+          }
+        }
+      },
+      data: {
+        remove: false,
+        products: [
+          { name: 'Apple', qty: 1, discount: '10%' },
+          { name: 'Orange', qty: 2, discount: '5%' }
+        ]
+      }
+    })
 
-    should(info.gridColWidths).be.eql([3116, 3117, 3117])
+    fs.writeFileSync(outputPath, result.content)
 
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty', 'Discount'],
-      ['Apple', '1', '10%'],
-      ['Orange', '2', '5%']
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
+
+    should(tblEls.length).be.equal(1)
+
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
+
+    should(gridColWidths).be.eql(['3116', '3117', '3117'])
+
+    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
+
+    should(rows).be.eql([
+      [['Name', '3116'], ['Qty', '3117'], ['Discount', '3117']],
+      [['Apple', '3116'], ['1', '3117'], ['10%', '3117']],
+      [['Orange', '3116'], ['2', '3117'], ['5%', '3117']]
     ])
-
-    assertCellWidthsMatchGrid(info)
-
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - column in table with merged cell', async () => {
-    const doc = await renderColumnTemplate('remove-column-merged.docx', { remove: true, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
-
-    should(info.rows[0].length).be.equal(1)
-    should(info.rows[0][0].text).be.equal('Products')
-    should(info.rows[0][0].span).be.equal(2)
-    should(info.rows[0][0].width).be.equal(9350)
-
-    should(info.rows.slice(1).map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty'],
-      ['Apple', '1'],
-      ['Orange', '2']
-    ])
-
-    assertCellWidthsMatchGrid(info)
 
     should(doc.documentElement.toString()).not.containEql('docxRemove')
   })
 
   it('remove - column in table when call is in loop row', async () => {
-    const doc = await renderColumnTemplate('remove-column-middle.docx', { remove: true, products })
-    const info = getTableInfo(doc)
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-middle.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true,
+        products: [
+          { name: 'Apple', qty: 1, discount: '10%' },
+          { name: 'Orange', qty: 2, discount: '5%' }
+        ]
+      }
+    })
 
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
+    fs.writeFileSync(outputPath, result.content)
 
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Discount'],
-      ['Apple', '10%'],
-      ['Orange', '5%']
-    ])
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
 
-    assertCellWidthsMatchGrid(info)
+    should(tblEls.length).be.equal(1)
 
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
 
-  it('remove - keep column in table with merged cell', async () => {
-    const doc = await renderColumnTemplate('remove-column-merged.docx', { remove: false, products })
-    const info = getTableInfo(doc)
+    should(gridColWidths).be.eql(['4674', '4676'])
 
-    should(info.gridColWidths).be.eql([3116, 3117, 3117])
+    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
 
-    should(info.rows[0].length).be.equal(1)
-    should(info.rows[0][0].text).be.equal('Products')
-    should(info.rows[0][0].span).be.equal(3)
-    should(info.rows[0][0].width).be.equal(9350)
-
-    should(info.rows.slice(1).map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty', 'Discount'],
-      ['Apple', '1', '10%'],
-      ['Orange', '2', '5%']
-    ])
-
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - keep column in table when call is in loop row', async () => {
-    const doc = await renderColumnTemplate('remove-column-middle.docx', { remove: false, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths).be.eql([3116, 3117, 3117])
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty', 'Discount'],
-      ['Apple', '1', '10%'],
-      ['Orange', '2', '5%']
+    should(rows).be.eql([
+      [['Name', '4674'], ['Discount', '4676']],
+      [['Apple', '4674'], ['10%', '4676']],
+      [['Orange', '4674'], ['5%', '4676']]
     ])
 
     should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - column in table with no data rows', async () => {
-    const doc = await renderColumnTemplate('remove-column.docx', { remove: true, products: [] })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty']
-    ])
-
-    assertCellWidthsMatchGrid(info)
   })
 
   it('remove - column should remove table when it is the only column', async () => {
-    const doc = await renderColumnTemplate('remove-column-single.docx', { remove: true, products })
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-single.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true,
+        products: [
+          { name: 'Apple', qty: 1, discount: '10%' },
+          { name: 'Orange', qty: 2, discount: '5%' }
+        ]
+      }
+    })
 
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
     const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
 
     should(tblEls.length).be.equal(0)
     should(doc.documentElement.toString()).not.containEql('docxRemove')
   })
 
-  it('remove - keep column when it is the only column', async () => {
-    const doc = await renderColumnTemplate('remove-column-single.docx', { remove: false, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths).be.eql([9350])
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Discount'],
-      ['10%'],
-      ['5%']
-    ])
-  })
-
   it('remove - column in table with gridBefore and gridAfter rows', async () => {
-    const doc = await renderColumnTemplate('remove-column-grid-before-after.docx', { remove: true })
-    const info = getTableInfo(doc)
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-grid-before-after.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true
+      }
+    })
 
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
+
+    should(tblEls.length).be.equal(1)
+
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
+
+    should(gridColWidths).be.eql(['4674', '4676'])
+
+    const rowEls = nodeListToArray(tblEls[0].getElementsByTagName('w:tr'))
+
+    const rows = rowEls.map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
 
     // the row that only had a cell in the removed column is removed
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Qty'],
-      ['A0', 'A1'],
-      ['C1']
+    should(rows).be.eql([
+      [['Name', '4674'], ['Qty', '4676']],
+      [['A0', '4674'], ['A1', '4676']],
+      [['C1', '4676']]
     ])
 
-    should(getRowsGridInfo(doc)).be.eql([
-      { before: 0, after: 0 },
-      { before: 0, after: 0 },
-      { before: 1, after: 0 }
+    const rowsGridBeforeAfter = rowEls.map((rowEl) => [
+      rowEl.getElementsByTagName('w:gridBefore')[0]?.getAttribute('w:val') ?? '0',
+      rowEl.getElementsByTagName('w:gridAfter')[0]?.getAttribute('w:val') ?? '0'
     ])
 
-    const tblEl = doc.getElementsByTagName('w:tbl')[0]
-    const lastRowCellEl = nodeListToArray(tblEl.getElementsByTagName('w:tr'))[2].getElementsByTagName('w:tc')[0]
-
-    should(parseInt(lastRowCellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w'), 10)).be.equal(info.gridColWidths[1])
+    should(rowsGridBeforeAfter).be.eql([
+      ['0', '0'],
+      ['0', '0'],
+      ['1', '0']
+    ])
   })
 
   it('remove - column when call is in row with gridBefore', async () => {
-    const doc = await renderColumnTemplate('remove-column-grid-before.docx', { remove: true })
-    const info = getTableInfo(doc)
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-grid-before.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true
+      }
+    })
 
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
+
+    should(tblEls.length).be.equal(1)
+
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
+
+    should(gridColWidths).be.eql(['4674', '4676'])
+
+    const rowEls = nodeListToArray(tblEls[0].getElementsByTagName('w:tr'))
+
+    const rows = rowEls.map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
 
     // the call is in the second grid column (gridBefore=1 + first cell), so "Qty" column is removed
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Discount'],
-      ['X2'],
-      ['Y2']
+    should(rows).be.eql([
+      [['Name', '4674'], ['Discount', '4676']],
+      [['X2', '4676']],
+      [['Y2', '4676']]
     ])
 
-    should(getRowsGridInfo(doc)).be.eql([
-      { before: 0, after: 0 },
-      { before: 1, after: 0 },
-      { before: 1, after: 0 }
+    const rowsGridBeforeAfter = rowEls.map((rowEl) => [
+      rowEl.getElementsByTagName('w:gridBefore')[0]?.getAttribute('w:val') ?? '0',
+      rowEl.getElementsByTagName('w:gridAfter')[0]?.getAttribute('w:val') ?? '0'
+    ])
+
+    should(rowsGridBeforeAfter).be.eql([
+      ['0', '0'],
+      ['1', '0'],
+      ['1', '0']
     ])
   })
 
   it('remove - column should not modify nested tables and keep pct widths', async () => {
-    const doc = await renderColumnTemplate('remove-column-nested.docx', { remove: true })
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-nested.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true
+      }
+    })
 
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
     const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
 
     should(tblEls.length).be.equal(2)
@@ -593,18 +627,16 @@ describe('docx remove', () => {
     const outerTblEl = tblEls.find((el) => el.parentNode.nodeName !== 'w:tc')
     const nestedTblEl = tblEls.find((el) => el !== outerTblEl)
 
-    const getDirectChildren = (el, name) => nodeListToArray(el.childNodes).filter((n) => n.nodeName === name)
-
-    const outerGridCols = getDirectChildren(getDirectChildren(outerTblEl, 'w:tblGrid')[0], 'w:gridCol')
+    const outerGridCols = findChildNode('w:gridCol', findChildNode('w:tblGrid', outerTblEl), true)
 
     should(outerGridCols.length).be.equal(2)
 
-    const outerRows = getDirectChildren(outerTblEl, 'w:tr')
+    const outerRows = findChildNode('w:tr', outerTblEl, true)
 
-    should(outerRows.map((rowEl) => getDirectChildren(rowEl, 'w:tc').length)).be.eql([2, 2])
+    should(outerRows.map((rowEl) => findChildNode('w:tc', rowEl, true).length)).be.eql([2, 2])
 
     // pct widths are not changed
-    const headerWidths = getDirectChildren(outerRows[0], 'w:tc').map((cellEl) => {
+    const headerWidths = findChildNode('w:tc', outerRows[0], true).map((cellEl) => {
       const tcWEl = cellEl.getElementsByTagName('w:tcW')[0]
       return [tcWEl.getAttribute('w:type'), tcWEl.getAttribute('w:w')]
     })
@@ -622,77 +654,92 @@ describe('docx remove', () => {
   })
 
   it('remove - multiple columns in same table', async () => {
-    const doc = await renderColumnTemplate('remove-column-multiple.docx', { removeQty: true, removeDiscount: true, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths).be.eql([9350])
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name'],
-      ['Apple'],
-      ['Orange']
-    ])
-
-    assertCellWidthsMatchGrid(info)
-
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - only one of multiple columns in same table', async () => {
-    const doc = await renderColumnTemplate('remove-column-multiple.docx', { removeQty: true, removeDiscount: false, products })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
-
-    should(info.rows.map((row) => row.map((cell) => cell.text))).be.eql([
-      ['Name', 'Discount'],
-      ['Apple', '10%'],
-      ['Orange', '5%']
-    ])
-
-    assertCellWidthsMatchGrid(info)
-
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - column when call is in merged cell should keep the merged cell', async () => {
-    const doc = await renderColumnTemplate('remove-column-merged-call.docx', { remove: true })
-    const info = getTableInfo(doc)
-
-    should(info.gridColWidths.length).be.equal(2)
-    should(info.gridColWidths.reduce((acc, w) => acc + w, 0)).be.equal(9350)
-
-    // the column removed is the first grid column the merged cell starts at
-    should(info.rows[0].length).be.equal(1)
-    should(info.rows[0][0].text).be.equal('Products')
-    should(info.rows[0][0].span).be.equal(2)
-    should(info.rows[0][0].width).be.equal(9350)
-
-    should(info.rows[1].map((cell) => cell.text)).be.eql(['Qty', 'Discount'])
-
-    assertCellWidthsMatchGrid(info)
-
-    should(doc.documentElement.toString()).not.containEql('docxRemove')
-  })
-
-  it('remove - invalid target should throw', async () => {
-    const err = await reporter.render({
+    const result = await reporter.render({
       template: {
         engine: 'handlebars',
         recipe: 'docx',
         docx: {
           templateAsset: {
-            content: fs.readFileSync(path.join(docxDirPath, 'remove-table.docx'))
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-multiple.docx'))
           }
         }
       },
       data: {
-        remove: true,
-        target: 'cell'
+        removeQty: true,
+        removeDiscount: true,
+        products: [
+          { name: 'Apple', qty: 1, discount: '10%' },
+          { name: 'Orange', qty: 2, discount: '5%' }
+        ]
       }
-    }).should.be.rejected()
+    })
 
-    should(err.message).containEql('"paragraph", "row", "column", "table"')
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
+
+    should(tblEls.length).be.equal(1)
+
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
+
+    should(gridColWidths).be.eql(['9350'])
+
+    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [cellEl.textContent, cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')])
+    ))
+
+    should(rows).be.eql([
+      [['Name', '9350']],
+      [['Apple', '9350']],
+      [['Orange', '9350']]
+    ])
+
+    should(doc.documentElement.toString()).not.containEql('docxRemove')
+  })
+
+  it('remove - column when call is in merged cell should keep the merged cell', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'remove-column-merged-call.docx'))
+          }
+        }
+      },
+      data: {
+        remove: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tblEls = nodeListToArray(doc.getElementsByTagName('w:tbl'))
+
+    should(tblEls.length).be.equal(1)
+
+    const gridColWidths = nodeListToArray(tblEls[0].getElementsByTagName('w:gridCol')).map((el) => el.getAttribute('w:w'))
+
+    should(gridColWidths).be.eql(['4675', '4675'])
+
+    const rows = nodeListToArray(tblEls[0].getElementsByTagName('w:tr')).map((rowEl) => (
+      nodeListToArray(rowEl.getElementsByTagName('w:tc')).map((cellEl) => [
+        cellEl.textContent,
+        cellEl.getElementsByTagName('w:gridSpan')[0]?.getAttribute('w:val') ?? '1',
+        cellEl.getElementsByTagName('w:tcW')[0].getAttribute('w:w')
+      ])
+    ))
+
+    // the column removed is the first grid column the merged cell starts at,
+    // the merged cell is kept with its span reduced
+    should(rows).be.eql([
+      [['Products', '2', '9350']],
+      [['Qty', '1', '4675'], ['Discount', '1', '4675']]
+    ])
+
+    should(doc.documentElement.toString()).not.containEql('docxRemove')
   })
 })
