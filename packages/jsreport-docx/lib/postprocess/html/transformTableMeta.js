@@ -506,7 +506,6 @@ function generateTableItems (tableItemMeta, tableWidth) {
 }
 
 function normalizeRowspanAndAddSlots (tableRows) {
-  const rowspanCells = []
   const rows = []
 
   // browsers treats rowspan limit just according to its group, which means that if you
@@ -536,6 +535,8 @@ function normalizeRowspanAndAddSlots (tableRows) {
   // normalize cells, add slot cells according to the values
   // of rowspan
   for (const group of groups) {
+    // rowspan tracking is per group, the row indexes restart on each group
+    const rowspanCells = []
     const rowsCount = group.rows.length
 
     for (let rowIdx = 0; rowIdx < rowsCount; rowIdx++) {
