@@ -10,6 +10,7 @@ module.exports = async function createSandbox (_sandbox, options = {}) {
   const {
     rootDirectory,
     onLog,
+    onRequireESM,
     formatError,
     propertiesConfig = {},
     globalModules = [],
@@ -84,7 +85,8 @@ module.exports = async function createSandbox (_sandbox, options = {}) {
     requireMap,
     allowedModules,
     compileScript: doCompileScript,
-    formatError
+    formatError,
+    onRequireESM
   })
 
   Object.assign(sandbox, {

@@ -1436,7 +1436,7 @@ describe('sandbox', () => {
 
     const requireESMSupported = process.features.require_module === true
 
-    it(`requiring .mjs module should ${requireESMSupported && !isolate ? 'work' : 'throw an error'}`, async () => {
+    it(`requiring .mjs module should ${requireESMSupported ? 'work' : 'throw an error'}`, async () => {
       reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
         const r = await reporter.runInSandbox({
           context: {
@@ -1474,7 +1474,7 @@ describe('sandbox', () => {
 
       const { result, errMsg } = JSON.parse(res.content)
 
-      if (requireESMSupported && !isolate) {
+      if (requireESMSupported) {
         should(result).be.False('expected module "moduleWithMJS" to be required normally')
         should(errMsg).be.not.ok()
       } else {
@@ -1484,7 +1484,7 @@ describe('sandbox', () => {
       }
     })
 
-    it(`requiring .js that has the scope of type: module in its package.json should ${requireESMSupported && !isolate ? 'work' : 'throw an error'}`, async () => {
+    it(`requiring .js that has the scope of type: module in its package.json should ${requireESMSupported ? 'work' : 'throw an error'}`, async () => {
       reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
         const r = await reporter.runInSandbox({
           context: {
@@ -1522,7 +1522,7 @@ describe('sandbox', () => {
 
       const { result, errMsg } = JSON.parse(res.content)
 
-      if (requireESMSupported && !isolate) {
+      if (requireESMSupported) {
         should(result).be.False('expected module "module-with-type-module" to be required normally')
         should(errMsg).not.be.ok()
       } else {

@@ -12,7 +12,8 @@ module.exports = function createSandboxRequire (safeExecution, isolateModules, m
   requireMap,
   allowedModules,
   compileScript,
-  formatError
+  formatError,
+  onRequireESM
 }) {
   if (rootDirectory == null || !path.isAbsolute(rootDirectory)) {
     throw new Error(`rootDirectory must be an absolute path, path: ${rootDirectory}`)
@@ -30,7 +31,8 @@ module.exports = function createSandboxRequire (safeExecution, isolateModules, m
 
     modulesMeta = {
       rootModule,
-      modulesCache
+      modulesCache,
+      onRequireESM
     }
   }
 
@@ -38,7 +40,7 @@ module.exports = function createSandboxRequire (safeExecution, isolateModules, m
 
   if (isolateModules) {
     const requireExtensions = Object.create(null)
-    isolatedRequire.setDefaultRequireExtensions(requireExtensions, requireFromRootDirectory, compileScript)
+    isolatedRequire.setDefaultRequireExtensions(requireExtensions, requireFromRootDirectory, compileScript, onRequireESM)
     modulesMeta.requireExtensions = requireExtensions
   }
 

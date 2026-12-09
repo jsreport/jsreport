@@ -51,6 +51,9 @@ module.exports = function createRunInSandbox (reporter) {
 
         reporter.logger.debug(`(console:${consoleType}) ${log.message}`, { ...req, timestamp: log.timestamp, userLevel: true })
       },
+      onRequireESM: (filename) => {
+        reporter.logger.warn(`ES module "${filename}" is loaded without isolation, its state is shared across renders`, req)
+      },
       formatError: (error, moduleName) => {
         error.message += ` To be able to require custom modules you need to add to configuration { "trustUserCode": true } or enable just specific module using { sandbox: { allowedModules": ["${moduleName}"] }`
       },

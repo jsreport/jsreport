@@ -31,7 +31,7 @@ function isolatedRequire (_moduleId, modulesMeta, resolveModule) {
     return require(moduleId)
   }
 
-  const { rootModule, modulesCache, requireExtensions } = modulesMeta
+  const { rootModule, modulesCache, requireExtensions, onRequireESM } = modulesMeta
   const fullModulePath = resolveFilename(ISOLATED_REQUIRE_RESOLVE_CACHE, resolveModule, moduleId, { parentModulePath: parentModule?.path })
 
   if (modulesCache[fullModulePath]) {
@@ -68,12 +68,14 @@ function isolatedRequire (_moduleId, modulesMeta, resolveModule) {
     // https://github.com/nodejs/node/blob/v18.14.2/lib/internal/modules/cjs/loader.js#L1113
     // allow .mjs to be overridden
     if (fullModulePath.endsWith('.mjs') && !requireExtensions['.mjs']) {
-      throw createRequireESMError(fullModulePath)
+      // ES modules are not isolated, we load them with the native require
+      onRequireESM?.(fullModulePath)
+      setOwnProperty(mod, 'exports', require(fullModulePath))
+    } else {
+      const moduleResolver = requireExtensions[extension]
+
+      moduleResolver(mod, fullModulePath)
     }
-
-    const moduleResolver = requireExtensions[extension]
-
-    moduleResolver(mod, fullModulePath)
 
     mod.loaded = true
     return mod.exports
@@ -83,7 +85,7 @@ function isolatedRequire (_moduleId, modulesMeta, resolveModule) {
   }
 }
 
-function setDefaultRequireExtensions (currentExtensions, requireFromRootDirectory, compileScript) {
+function setDefaultRequireExtensions (currentExtensions, requireFromRootDirectory, compileScript, onRequireESM) {
   const extensions = Object.create(null)
 
   // https://github.com/nodejs/node/blob/v18.14.2/lib/internal/modules/cjs/loader.js#L1263
@@ -94,11 +96,11 @@ function setDefaultRequireExtensions (currentExtensions, requireFromRootDirector
     if (filename.endsWith('.js')) {
       const pkg = readPackageScope(filename)
 
-      // Function require shouldn't be used in ES modules.
+      // ES modules are not isolated, we load them with the native require
       if (pkg?.data?.type === 'module') {
-        const parent = _module.parent
-        const parentPath = parent?.filename
-        throw createRequireESMError(filename, parentPath)
+        onRequireESM?.(filename)
+        setOwnProperty(_module, 'exports', require(filename))
+        return
       }
     }
 
@@ -391,17 +393,6 @@ function filterOwnProperties (source, keys) {
   }
 
   return filtered
-}
-
-// https://github.com/nodejs/node/blob/v18.14.2/lib/internal/errors.js#L1518
-// simplified version of the require ESM error
-function createRequireESMError (filename, parentPath) {
-  const parentPathExtraMsg = parentPath ? ` from ${parentPath}` : ''
-  const error = new Error(`require() of ES Module ${filename}${parentPathExtraMsg} not supported.`)
-
-  error.name = 'Error [ERR_REQUIRE_ESM]'
-
-  return error
 }
 
 // https://github.com/nodejs/node/blob/v18.14.2/lib/internal/errors.js#L1279

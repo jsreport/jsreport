@@ -70,6 +70,20 @@ module.exports = (reporter) => {
       evaluate: async (executionInfo, entityInfo) => {
         return templatingEnginesEvaluate(false, executionInfo, entityInfo, req)
       },
+      getAsyncHelperResult: (value) => {
+        const match = typeof value === 'string' && value.match(/^{#asyncHelperResult ([^{}]+)}$/)
+        if (!match || match[0] !== value) {
+          return
+        }
+
+        const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
+        const executionId = executionChain[executionChain.length - 1]
+        const asyncResults = executionAsyncResultsMap.get(executionId)
+
+        if (asyncResults?.has(match[1])) {
+          return Promise.resolve(asyncResults.get(match[1]))
+        }
+      },
       waitForAsyncHelper: async (maybeAsyncContent) => {
         const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
         const executionId = executionChain[executionChain.length - 1]
