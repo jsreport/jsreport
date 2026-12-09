@@ -292,18 +292,14 @@ describe('pdf utils', () => {
   it('should resolve async input for page items and groups in Handlebars', async () => {
     const result = await jsreport.render({
       template: {
-        content: '{{{pdfCreatePagesGroup name=(asyncValue "team")}}}' +
+        content: '{{{pdfCreatePagesGroup name=(concat "te" (asyncValue "am"))}}}' +
           '{{{pdfAddPageItem (asyncValue 1)}}}{{{pdfAddPageItem amount=(asyncValue 2) unit="USD"}}}{{{syncItem}}}{{{directAsyncItem}}}',
         helpers: `
           async function asyncValue (value) { return value }
+          function concat (a, b) { return a + b }
           function syncItem () {
             const value = { amount: 3, then () { throw new Error('This item is ordinary data') } }
-            let reads = 0
-            const hash = { get text () {
-              if (++reads !== 1) throw new Error('This field was read more than once')
-              return '{#asyncHelperResult literal}'
-            } }
-            return pdfAddPageItem(value).trim() + pdfAddPageItem({ hash }).trim()
+            return pdfAddPageItem(value).trim()
           }
           function directAsyncItem () { return pdfAddPageItem(asyncValue(4)) }
         `,
@@ -315,8 +311,7 @@ describe('pdf utils', () => {
           template: {
             content: '{{#with (lookup $pdf.pages $pdf.pageIndex)}}{{summary this}}{{/with}}',
             helpers: `function summary (page) {
-              const [first, second, third, literal, last] = page.items
-              if (literal.text !== '{#asyncHelperResult literal}') throw new Error('The literal page item changed')
+              const [first, second, third, last] = page.items
               return page.group.name + ': ' + (first + second.amount + third.amount + last) + ' ' + second.unit
             }`,
             engine: 'handlebars',

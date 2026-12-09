@@ -95,11 +95,10 @@ const pdfPageMarker = (type, helperName, input, context) => {
       return value
     }
 
-    if (typeof value === 'string' && value.startsWith('{#asyncHelperResult ')) {
-      const { waitForAsyncHelper } = require('jsreport-proxy').templatingEngines
-      if (waitForAsyncHelper.supportsOnlyIfPending) {
-        return waitForAsyncHelper(value, { onlyIfPending: true })
-      }
+    const { templatingEngines } = require('jsreport-proxy')
+
+    if (templatingEngines.isAsyncHelperResult(value)) {
+      return templatingEngines.waitForAsyncHelper(value)
     }
   }
 

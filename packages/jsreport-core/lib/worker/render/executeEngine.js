@@ -9,6 +9,8 @@ const LRU = require('lru-cache')
 const { nanoid } = require('nanoid')
 const { AsyncLocalStorage } = require('node:async_hooks')
 
+const ASYNC_HELPER_RESULT_REGEXP = /{#asyncHelperResult ([^{}]+)}/
+
 module.exports = (reporter) => {
   const helperCallerAsyncLocalStorage = new AsyncLocalStorage()
   const templatesCache = LRU(reporter.options.sandbox.cache)
@@ -70,43 +72,50 @@ module.exports = (reporter) => {
       evaluate: async (executionInfo, entityInfo) => {
         return templatingEnginesEvaluate(false, executionInfo, entityInfo, req)
       },
-      waitForAsyncHelper: (maybeAsyncContent, options) => {
-        const onlyIfPending = options?.onlyIfPending === true
+      isAsyncHelperResult: (value) => {
+        return typeof value === 'string' && ASYNC_HELPER_RESULT_REGEXP.test(value)
+      },
+      waitForAsyncHelper: async (maybeAsyncContent) => {
         const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
         const executionId = executionChain[executionChain.length - 1]
+
+        if (
+          executionId == null ||
+          !executionAsyncResultsMap.has(executionId) ||
+          typeof maybeAsyncContent !== 'string'
+        ) {
+          return maybeAsyncContent
+        }
+
         const asyncResultMap = executionAsyncResultsMap.get(executionId)
-        const asyncHelperResultRegExp = /{#asyncHelperResult ([^{}]+)}/
-        const match = typeof maybeAsyncContent === 'string' ? maybeAsyncContent.match(asyncHelperResultRegExp) : null
+        let content = maybeAsyncContent
+        let matchResult
 
-        if (onlyIfPending && (match == null || match[0] !== maybeAsyncContent || !asyncResultMap?.has(match[1]))) {
-          return
-        }
-
-        return resolveContent()
-
-        async function resolveContent () {
-          if (asyncResultMap == null) {
-            return maybeAsyncContent
-          }
-
-          let content = maybeAsyncContent
-          let matchResult = match
-
-          while (matchResult != null) {
-            const [placeholder, asyncResultId] = matchResult
-            if (onlyIfPending && !asyncResultMap.has(asyncResultId)) break
-
+        do {
+          if (matchResult != null) {
+            const matchedPart = matchResult[0]
+            const asyncResultId = matchResult[1]
             const result = await asyncResultMap.get(asyncResultId)
-            if (typeof result !== 'string' && content === placeholder) {
-              return result
-            }
+            const isFullMatch = content === matchedPart
 
-            content = `${content.slice(0, matchResult.index)}${result}${content.slice(matchResult.index + placeholder.length)}`
-            matchResult = content.match(asyncHelperResultRegExp)
+            if (typeof result !== 'string' && isFullMatch) {
+              // this allows consuming async helper that returns a value other than string
+              // like an async helper that returns object and it is received as
+              // parameter of another helper
+              content = result
+            } else {
+              content = `${content.slice(0, matchResult.index)}${result}${content.slice(matchResult.index + matchedPart.length)}`
+            }
           }
 
-          return content
-        }
+          if (typeof content === 'string') {
+            matchResult = content.match(ASYNC_HELPER_RESULT_REGEXP)
+          } else {
+            matchResult = null
+          }
+        } while (matchResult != null)
+
+        return content
       },
       waitForAsyncHelpers: async () => {
         const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
@@ -143,9 +152,6 @@ module.exports = (reporter) => {
         return `{#asyncHelperResult ${asyncResultId}}`
       }
     }
-
-    // Extensions can detect support when running with an older core.
-    proxy.templatingEngines.waitForAsyncHelper.supportsOnlyIfPending = true
   })
 
   return async (engine, req) => {

@@ -79,6 +79,35 @@ describe('engine', () => {
     should(res.content.toString()).be.eql('foofoofoo')
   })
 
+  it('should be able to use isAsyncHelperResult in helper', async () => {
+    const res = await reporter.render({
+      template: {
+        content: 'content',
+        helpers: `
+        const jsreport = require('jsreport-proxy')
+        async function b() {
+          return 'foo'
+        }
+
+        function a(helpers) {
+          const { isAsyncHelperResult } = jsreport.templatingEngines
+          return [
+            isAsyncHelperResult(helpers.b()),
+            isAsyncHelperResult('prefix ' + helpers.b()),
+            isAsyncHelperResult('foo'),
+            isAsyncHelperResult(1),
+            isAsyncHelperResult(undefined)
+          ].join(',')
+        }
+        `,
+        engine: 'helpers',
+        recipe: 'html'
+      }
+    })
+
+    should(res.content.toString()).be.eql('true,true,false,false,false')
+  })
+
   it('should be able to use waitForAsyncHelpers in async helper', async () => {
     const res = await reporter.render({
       template: {
