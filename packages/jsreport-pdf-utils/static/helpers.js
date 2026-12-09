@@ -57,55 +57,62 @@ function pdfFormField (el) {
 }
 
 function pdfCreatePagesGroup (groupId) {
-  // handlebars
-  if (groupId && groupId.hash) {
-    groupId = groupId.hash
-  }
-  // jsrender
-  if (this && this.tagCtx && this.tagCtx.props) {
-    groupId = this.tagCtx.props
-  }
-  // otherwise just simple one value param is supported
-
-  if (groupId == null) {
-    const err = new Error('"pdfCreatePagesGroup" was called with undefined parameter. One parameter was expected.')
-    err.stack = null
-    throw err
-  }
-
-  const jsonStrOriginalValue = JSON.stringify(groupId)
-  const value = Buffer.from(jsonStrOriginalValue).toString('base64')
-  // we use position: absolute to make the element to not participate in flexbox layout
-  // (making it not a flexbox child)
-  const result = `<span class='jsreport-pdf-utils-page-group jsreport-pdf-utils-hidden-element' style='font-family: Helvetica;position:absolute;text-transform: none;opacity: 0.01;font-size:1.1px'>group@@@${value}@@@</span>`
-  console.log(`Pdf utils adding group field, value: ${jsonStrOriginalValue}`)
-  return result
+  return pdfPageMarker('group', 'pdfCreatePagesGroup', groupId, this)
 }
 
 function pdfAddPageItem (item) {
-  // handlebars
-  if (item && item.hash) {
-    item = item.hash
-  }
-  // jsrender
-  if (this && this.tagCtx && this.tagCtx.props) {
-    item = this.tagCtx.props
-  }
-  // otherwise just simple one value param is supported
+  return pdfPageMarker('item', 'pdfAddPageItem', item, this)
+}
 
-  if (item == null) {
-    const err = new Error('"pdfAddPageItem" was called with undefined parameter. One parameter was expected.')
-    err.stack = null
-    throw err
+const pdfPageMarker = (type, helperName, input, context) => {
+  const fields = context?.tagCtx?.props || input?.hash
+
+  if (fields) {
+    const descriptors = Object.getOwnPropertyDescriptors(fields)
+    const pending = []
+
+    for (const descriptor of Object.values(descriptors)) {
+      if (!descriptor.enumerable) {
+        continue
+      }
+
+      const result = getAsyncValue(descriptor.value)
+      if (result != null) {
+        pending.push(result.then((value) => { descriptor.value = value }))
+      }
+    }
+
+    return pending.length === 0
+      ? render(fields)
+      : Promise.all(pending).then(() => render(Object.create(Object.getPrototypeOf(fields), descriptors)))
   }
 
-  const jsonStrOriginalValue = JSON.stringify(item)
-  const value = Buffer.from(jsonStrOriginalValue).toString('base64')
-  // we use position: absolute to make the element to not participate in flexbox layout
-  // (making it not a flexbox child)
-  const result = `<span class='jsreport-pdf-utils-page-item jsreport-pdf-utils-hidden-element' style='font-family: Helvetica;position:absolute;text-transform: none;opacity: 0.01;font-size:1.1px'>item@@@${value}@@@</span>`
-  console.log(`Pdf utils adding item field, value: ${jsonStrOriginalValue}`)
-  return result
+  const pending = getAsyncValue(input)
+  return pending == null ? render(input) : pending.then(render)
+
+  function getAsyncValue (value) {
+    if (value instanceof Promise) {
+      return value
+    }
+
+    if (typeof value === 'string' && value.startsWith('{#asyncHelperResult ')) {
+      return require('jsreport-proxy').templatingEngines.getAsyncHelperResult?.(value)
+    }
+  }
+
+  function render (value) {
+    if (value == null) {
+      const err = new Error(`"${helperName}" was called with undefined parameter. One parameter was expected.`)
+      err.stack = null
+      throw err
+    }
+
+    const json = JSON.stringify(value)
+    const encoded = Buffer.from(json).toString('base64')
+    console.log(`Pdf utils adding ${type} field, value: ${json}`)
+    // Keep markers out of flexbox layout.
+    return `<span class='jsreport-pdf-utils-page-${type} jsreport-pdf-utils-hidden-element' style='font-family: Helvetica;position:absolute;text-transform: none;opacity: 0.01;font-size:1.1px'>${type}@@@${encoded}@@@</span>`
+  }
 }
 
 function pdfDest (id) {
