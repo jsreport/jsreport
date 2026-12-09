@@ -1156,7 +1156,8 @@ describe('sandbox', () => {
         const r = await reporter.runInSandbox({
           context: {
             RESULT: null,
-            ERROR_MESSAGE: null
+            ERROR_MESSAGE: null,
+            ERROR_CODE: null
           },
           userCode: `
             RESULT = false
@@ -1166,12 +1167,14 @@ describe('sandbox', () => {
               RESULT = true
             } catch (err) {
               ERROR_MESSAGE = err.message
+              ERROR_CODE = err.code
             }
           `,
           executionFn: ({ context }) => {
             return JSON.stringify({
               result: context.RESULT,
-              errorMessage: context.ERROR_MESSAGE
+              errorMessage: context.ERROR_MESSAGE,
+              errorCode: context.ERROR_CODE
             })
           }
         }, req)
@@ -1187,11 +1190,12 @@ describe('sandbox', () => {
         }
       })
 
-      const { result, errorMessage } = JSON.parse(res.content)
+      const { result, errorMessage, errorCode } = JSON.parse(res.content)
 
       should(result).be.False(`expected module "./${FILE_IN_WORKER_MAIN_DIR}" to not be found`)
       should(errorMessage).be.String()
       should(errorMessage).startWith(`Unable to find module ./${FILE_IN_WORKER_MAIN_DIR}`, 'expected error message to start with specific format')
+      should(errorCode).be.eql('MODULE_NOT_FOUND')
     })
 
     it('relative module should resolve from rootDirectory', async () => {
@@ -1532,6 +1536,264 @@ describe('sandbox', () => {
       }
     })
 
+    it('requiring .js with ES module syntax and without type in its package.json should work', async () => {
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            RESULT: null,
+            ERR_MSG: null
+          },
+          userCode: `
+            try {
+              RESULT = require('module-with-esm-syntax/index.js').value
+            } catch (err) {
+              ERR_MSG = err.message
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify({
+              result: context.RESULT,
+              errMsg: context.ERR_MSG
+            })
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const res = await reporter.render({
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      })
+
+      const { result, errMsg } = JSON.parse(res.content)
+
+      should(errMsg).not.be.ok()
+      should(result).be.eql('from module-with-esm-syntax')
+
+      const esmWarnings = res.meta.logs.filter((l) => l.message.includes('is loaded without isolation'))
+
+      if (isolate) {
+        should(esmWarnings.length).be.eql(1)
+        should(esmWarnings[0].message).containEql(path.join('module-with-esm-syntax', 'index.js'))
+      } else {
+        should(esmWarnings.length).be.eql(0)
+      }
+    })
+
+    it('requiring .js with syntax error should throw the syntax error and not warn about ES module', async () => {
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            ERR_MSG: null
+          },
+          userCode: `
+            try {
+              require('modules-with-load-errors/syntax-error/main.js')
+            } catch (err) {
+              ERR_MSG = err.message
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify({
+              errMsg: context.ERR_MSG
+            })
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const res = await reporter.render({
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      })
+
+      const { errMsg } = JSON.parse(res.content)
+
+      should(errMsg).containEql('Unexpected token')
+      should(res.meta.logs.some((l) => l.message.includes('is loaded without isolation'))).be.False()
+    })
+
+    it(`ES module and the CommonJS modules it imports should keep state across renders${isolate ? ', other CommonJS modules should not' : ''}`, async () => {
+      // the state is kept per worker, so we need a single worker to have both renders in the same worker
+      await reporter.close()
+      reporter = createReporterForRequireTests({ safe, isolate, workers: { numberOfWorkers: 1 } })
+      await reporter.init()
+
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            RESULT: null
+          },
+          userCode: `
+            const { cjsState, esmState, cjsStateFromESM } = require('module-with-shared-esm/main.js')
+
+            cjsState.count++
+            esmState.count++
+            cjsStateFromESM.count++
+
+            RESULT = {
+              cjs: cjsState.count,
+              esm: esmState.count,
+              cjsFromESM: cjsStateFromESM.count
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify(context.RESULT)
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const renderReq = {
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      }
+
+      const res1 = await reporter.render(renderReq)
+      const res2 = await reporter.render(renderReq)
+
+      should(JSON.parse(res1.content)).be.eql({ cjs: 1, esm: 1, cjsFromESM: 1 })
+      should(JSON.parse(res2.content)).be.eql({ cjs: isolate ? 1 : 2, esm: 2, cjsFromESM: 2 })
+    })
+
+    it('requiring module with missing dependency should throw error about the dependency, not about the module', async () => {
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            ERR_CODE: null,
+            ERR_MSG: null
+          },
+          userCode: `
+            try {
+              require('modules-with-load-errors/missing-dependency/main.js')
+            } catch (err) {
+              ERR_CODE = err.code
+              ERR_MSG = err.message
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify({
+              errCode: context.ERR_CODE,
+              errMsg: context.ERR_MSG
+            })
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const res = await reporter.render({
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      })
+
+      const { errCode, errMsg } = JSON.parse(res.content)
+
+      console.log(errCode, errMsg)
+
+      should(errCode).be.eql('MODULE_NOT_FOUND')
+      should(errMsg).startWith('Unable to require module ')
+      should(errMsg).containEql(path.join('missing-dependency', 'main.js'))
+      should(errMsg).containEql("Cannot find module 'does-not-exist'")
+      should(errMsg).not.containEql('Unable to find module')
+    })
+
+    it('requiring ES module with top-level await should throw error that keeps the original error code', async () => {
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            ERR_CODE: null,
+            ERR_MSG: null
+          },
+          userCode: `
+            try {
+              require('modules-with-load-errors/tla/main.js')
+            } catch (err) {
+              ERR_CODE = err.code
+              ERR_MSG = err.message
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify({
+              errCode: context.ERR_CODE,
+              errMsg: context.ERR_MSG
+            })
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const res = await reporter.render({
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      })
+
+      const { errCode, errMsg } = JSON.parse(res.content)
+
+      should(errCode).be.eql('ERR_REQUIRE_ASYNC_MODULE')
+      should(errMsg).containEql('top-level await')
+    })
+
+    it('requiring module with cycle between CommonJS and ES module should throw error with the original error code and the right parent module', async () => {
+      reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
+        const r = await reporter.runInSandbox({
+          context: {
+            ERR_CODE: null,
+            ERR_MSG: null
+          },
+          userCode: `
+            try {
+              require('modules-with-load-errors/esm-cycle/main.js')
+            } catch (err) {
+              ERR_CODE = err.code
+              ERR_MSG = err.message
+            }
+          `,
+          executionFn: ({ context }) => {
+            return JSON.stringify({
+              errCode: context.ERR_CODE,
+              errMsg: context.ERR_MSG
+            })
+          }
+        }, req)
+
+        res.content = Buffer.from(r)
+      })
+
+      const res = await reporter.render({
+        template: {
+          engine: 'none',
+          content: ' ',
+          recipe: 'html'
+        }
+      })
+
+      const { errCode, errMsg } = JSON.parse(res.content)
+
+      should(errCode).be.eql('ERR_REQUIRE_CYCLE_MODULE')
+      should(errMsg).match(/in a cycle\. \(from [^)]*esm-cycle[\\/](main\.js|esm\.mjs)\)/)
+      should(errMsg).not.containEql('isolatedRequire.js')
+    })
+
     it('module that uses .json file should work', async () => {
       reporter.tests.afterRenderEval(async (req, res, { reporter }) => {
         const r = await reporter.runInSandbox({
@@ -1825,7 +2087,7 @@ describe('sandbox', () => {
     })
   }
 
-  function createReporterForRequireTests ({ safe, isolate } = {}) {
+  function createReporterForRequireTests ({ safe, isolate, workers } = {}) {
     if (safe == null) {
       throw new Error('safe param is required')
     }
@@ -1838,6 +2100,7 @@ describe('sandbox', () => {
       rootDirectory: __dirname,
       appDirectory: __dirname,
       trustUserCode: !safe,
+      ...(workers != null ? { workers } : {}),
       sandbox: {
         isolateModules: isolate,
         allowedModules: [
@@ -1852,6 +2115,12 @@ describe('sandbox', () => {
           'moduleWithJSDOM',
           'moduleWithJSON',
           'moduleWithMJS',
+          'modules-with-load-errors/tla/main.js',
+          'modules-with-load-errors/esm-cycle/main.js',
+          'modules-with-load-errors/syntax-error/main.js',
+          'modules-with-load-errors/missing-dependency/main.js',
+          'module-with-esm-syntax/index.js',
+          'module-with-shared-esm/main.js',
           'module-dot-relative/main.js',
           'module-double-dot-relative/lib/main.js',
           'module-with-type-module/index.cjs',

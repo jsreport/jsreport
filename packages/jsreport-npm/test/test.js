@@ -136,6 +136,64 @@ describe('npm', function () {
     })
     res.content.toString().should.containEql('jsreport')
   })
+
+  it('jsreport.npm.require should work for ESM package that only defines "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const got = await jsreport.npm.require('got@16.2.0')
+
+          function test() {
+            return typeof got.default + ' ' + typeof got.HTTPError
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('function function')
+    fs.existsSync(path.join(reporter.options.tempDirectory, 'npm', 'modules', 'got@16.2.0')).should.be.ok()
+  })
+
+  it('jsreport.npm.require should work for ESM package with .mjs entry in "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const { hash } = await jsreport.npm.require('ohash@2.0.12')
+
+          function test() {
+            return hash({ a: 1, b: 2 }) === hash({ b: 2, a: 1 })
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('true')
+  })
+
+  it('jsreport.npm.require should work for module path of ESM package defined in "exports"', async () => {
+    const res = await reporter.render({
+      template: {
+        content: '{{test}}',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          const { isEqual, diff } = await jsreport.npm.require('ohash@2.0.12/utils')
+
+          function test() {
+            return isEqual({ a: 1 }, { a: 1 }) + ' ' + diff({ a: 1 }, { a: 2 }).length
+          }
+        `
+      }
+    })
+    res.content.toString().should.be.eql('true 1')
+  })
 })
 
 describe('npm with disabled isolateModules', function () {

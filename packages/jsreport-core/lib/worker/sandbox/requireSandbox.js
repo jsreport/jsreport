@@ -5,6 +5,7 @@ const resolveFilename = require('./resolveFilename')
 const isolatedRequire = require('./isolatedRequire')
 
 const REQUIRE_RESOLVE_CACHE = new Map()
+const ROOT_FOUND_MODULES = new Map()
 
 module.exports = function createSandboxRequire (safeExecution, isolateModules, modulesCache, {
   rootDirectory,
@@ -54,13 +55,13 @@ module.exports = function createSandboxRequire (safeExecution, isolateModules, m
     }
 
     if (!safeExecution || allowAllModules || allowedModules === '*') {
-      return doRequire(moduleId, requireFromRootDirectory, requirePaths, modulesMeta)
+      return doRequire(moduleId, requireFromRootDirectory, rootProxyPath, requirePaths, modulesMeta)
     }
 
     const m = allowedModules.find(mod => (mod.id || mod) === moduleId)
 
     if (m) {
-      return doRequire(m.path || moduleId, requireFromRootDirectory, requirePaths, modulesMeta)
+      return doRequire(m.path || moduleId, requireFromRootDirectory, rootProxyPath, requirePaths, modulesMeta)
     }
 
     const error = new Error(
@@ -75,7 +76,7 @@ module.exports = function createSandboxRequire (safeExecution, isolateModules, m
   }
 }
 
-function doRequire (moduleId, requireFromRootDirectory, _requirePaths, modulesMeta) {
+function doRequire (moduleId, requireFromRootDirectory, rootProxyPath, _requirePaths, modulesMeta) {
   const isolateModules = modulesMeta != null
   const searchedPaths = []
   const requirePaths = _requirePaths || []
@@ -101,26 +102,63 @@ function doRequire (moduleId, requireFromRootDirectory, _requirePaths, modulesMe
     extraRequireParams.push(modulesMeta, resolveModule)
   }
 
-  let result = executeRequire(_require, resolveModule, moduleId, searchedPaths, ...extraRequireParams)
+  // invalid ids go directly to the require, so it throws its own validation errors
+  // (resolve does not validate the same, for example it treats "" as a module that does not exist)
+  if (typeof moduleId !== 'string' || moduleId === '') {
+    return executeRequire(_require, resolveModule, moduleId, ...extraRequireParams)
+  }
 
-  if (!result) {
-    let pathsSearched = 0
+  // the first candidate is the module id, then the module id joined with each require path
+  for (let i = -1; i < requirePaths.length; i++) {
+    const candidate = i === -1 ? moduleId : path.join(requirePaths[i], moduleId)
 
-    while (!result && pathsSearched < requirePaths.length) {
-      const newModuleId = path.join(requirePaths[pathsSearched], moduleId)
-      result = executeRequire(_require, resolveModule, newModuleId, searchedPaths, ...extraRequireParams)
-      pathsSearched++
+    // we check that the module can be found first and only then we execute it, this is needed
+    // to distinguish a module that does not exist from a module that exists but fails to load
+    // because something it requires does not exist (both errors have the MODULE_NOT_FOUND code)
+    try {
+      ensureModuleCanBeFound(resolveModule, rootProxyPath, candidate)
+    } catch (e) {
+      if (e.code === 'MODULE_NOT_FOUND') {
+        if (!searchedPaths.includes(candidate)) {
+          searchedPaths.push(candidate)
+        }
+
+        continue
+      }
+
+      throw createRequireError(candidate, e)
     }
+
+    return executeRequire(_require, resolveModule, candidate, ...extraRequireParams)
   }
 
-  if (!result) {
-    throw new Error(`Unable to find module ${moduleId}${os.EOL}The require calls:${os.EOL}${searchedPaths.map(p => `require('${p}')`).join(os.EOL)}${os.EOL}`)
-  }
+  const error = new Error(`Unable to find module ${moduleId}${os.EOL}The require calls:${os.EOL}${searchedPaths.map(p => `require('${p}')`).join(os.EOL)}${os.EOL}`)
 
-  return result
+  error.code = 'MODULE_NOT_FOUND'
+
+  throw error
 }
 
-function executeRequire (_require, resolveModule, moduleId, searchedPaths, ...restOfParams) {
+// throws the resolve error when the module can not be found.
+// we use nested collections (instead of a single key that joins root and id) to avoid creating
+// a new string per call, this is a hot path (for example lazy require inside helper called in a loop)
+function ensureModuleCanBeFound (resolveModule, rootProxyPath, moduleId) {
+  let foundModules = ROOT_FOUND_MODULES.get(rootProxyPath)
+
+  if (foundModules === undefined) {
+    foundModules = new Set()
+    ROOT_FOUND_MODULES.set(rootProxyPath, foundModules)
+  }
+
+  if (foundModules.has(moduleId)) {
+    return
+  }
+
+  resolveModule(moduleId)
+  foundModules.add(moduleId)
+}
+
+function executeRequire (_require, resolveModule, moduleId, ...restOfParams) {
   const isolateModules = restOfParams.length > 0
   const shouldHandleModuleResolveFilenameOptimization = !isolateModules
 
@@ -160,16 +198,20 @@ function executeRequire (_require, resolveModule, moduleId, searchedPaths, ...re
       Module._resolveFilename = originalModuleResolveFilename
     }
 
-    if (e.code && e.code === 'MODULE_NOT_FOUND') {
-      if (!searchedPaths.includes(moduleId)) {
-        searchedPaths.push(moduleId)
-      }
-
-      return false
-    } else {
-      throw new Error(`Unable to require module ${moduleId}. ${e.message}${os.EOL}${e.stack}`)
-    }
+    throw createRequireError(moduleId, e)
   }
+}
+
+function createRequireError (moduleId, e) {
+  const error = new Error(`Unable to require module ${moduleId}. ${e.message}${os.EOL}${e.stack}`)
+
+  // propagate the original error code (like ERR_REQUIRE_ASYNC_MODULE or MODULE_NOT_FOUND
+  // of a dependency) so it is visible in stack trace, or it is available for user code
+  if (e.code != null) {
+    error.code = e.code
+  }
+
+  return error
 }
 
 function optimizedResolveFilename (resolveModule, request, parent, isMain, options) {

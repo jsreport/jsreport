@@ -32,8 +32,8 @@
     "test/extensions/validExtensions/listeners"
   ],
   "scripts": {
-    "test": "mocha --timeout 8000 --recursive test --exit && standard",
-    "test:watch": "mocha --watch --recursive test"
+    "test": "mocha --timeout 8000 --recursive test --ignore \"test/**/modules-with-load-errors/**\" --exit && standard",
+    "test:watch": "mocha --watch --recursive test --ignore \"test/**/modules-with-load-errors/**\""
   },
   "dependencies": {
     "@babel/code-frame": "7.23.5",
@@ -91,6 +91,9 @@
   "standard": {
     "env": {
       "mocha": true
-    }
+    },
+    "ignore": [
+      "test/**/modules-with-load-errors/**"
+    ]
   }
 }

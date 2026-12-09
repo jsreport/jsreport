@@ -323,4 +323,28 @@ function addConsoleMethod (target, consoleMethod, level, onLog) {
  * so we decided to keep the same behavior and not introduce more inconsistencies,
  * which means we evaluate Modules with main context, one benefit or using the main context
  * was that we did not have to care about re-exposing node.js globals (like Buffer, etc)
+ *
+ * NOTE: ES modules (>= 4.12.0):
+ * User code is still evaluated as CommonJS, ES modules can be required because node.js
+ * supports require(esm) (without flag since node.js 22.12), as long as the ES module graph
+ * does not use top-level await (node.js throws ERR_REQUIRE_ASYNC_MODULE).
+ * Dynamic import() in user code is still not supported (in both safe and unsafe mode).
+ * When isolateModules is false there is nothing special to do, the normal node.js require
+ * already loads ES modules.
+ * When isolateModules is true we made a tradeoff: CommonJS modules continue to be isolated per render,
+ * but ES modules are loaded with the normal node.js require, so they are NOT isolated.
+ * Node.js keeps ES modules in its own cache (per thread, keyed by URL, and never cleared),
+ * so an ES module and everything it imports (including CommonJS modules, because node.js loads them
+ * with its own loader, not with ours) keep their state across renders in the same worker,
+ * we log a warning when an ES module is loaded without isolation.
+ * Isolating ES modules would need our own loader based on vm.SourceTextModule, we decided against it for now:
+ * - evaluated vm.SourceTextModule instances are never freed while the V8 compilation cache is on
+ *   (https://github.com/nodejs/node/issues/63186), the fix (--no-compilation-cache) is process-wide
+ * - the sync API to link modules needs node.js 22.21 (our minimum is 22.18)
+ * - terminating a worker while a top-level await graph is evaluated aborts the process
+ *   (https://github.com/nodejs/node/issues/67550)
+ * - the vm modules API may be redesigned (https://github.com/nodejs/node/issues/62720)
+ * Forcing node.js to load fresh copies of an ES module (for example with a different query string in the URL)
+ * is not an option either, it leaks memory because node.js never removes entries from its ES module cache.
+ * We may reintroduce isolation for ES modules when these node.js issues are fixed.
  */

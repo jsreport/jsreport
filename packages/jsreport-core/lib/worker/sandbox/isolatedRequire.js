@@ -6,6 +6,7 @@ const resolveFilename = require('./resolveFilename')
 const ISOLATED_REQUIRE_RESOLVE_CACHE = new Map()
 const ISOLATED_REQUIRE_SCRIPT_CACHE = new Map()
 const ISOLATED_PACKAGE_JSON_CACHE = new Map()
+const ISOLATED_REQUIRE_DETECTED_ESM = new Set()
 
 // The isolated require is a function that replicates the node.js require but that does not
 // cache the modules with the standard node.js cache, instead its uses its own cache in order
@@ -69,8 +70,7 @@ function isolatedRequire (_moduleId, modulesMeta, resolveModule) {
     // allow .mjs to be overridden
     if (fullModulePath.endsWith('.mjs') && !requireExtensions['.mjs']) {
       // ES modules are not isolated, we load them with the native require
-      onRequireESM?.(fullModulePath)
-      setOwnProperty(mod, 'exports', require(fullModulePath))
+      setOwnProperty(mod, 'exports', requireESM(fullModulePath, targetParentModule, onRequireESM))
     } else {
       const moduleResolver = requireExtensions[extension]
 
@@ -92,16 +92,20 @@ function setDefaultRequireExtensions (currentExtensions, requireFromRootDirector
   extensions['.js'] = function (_module, filename) {
     const dirname = path.dirname(filename)
 
-    // https://github.com/nodejs/node/blob/v18.14.2/lib/internal/modules/cjs/loader.js#L1273
-    if (filename.endsWith('.js')) {
-      const pkg = readPackageScope(filename)
+    // https://github.com/nodejs/node/blob/v22.18.0/lib/internal/modules/cjs/loader.js#L1785
+    let format
 
-      // ES modules are not isolated, we load them with the native require
-      if (pkg?.data?.type === 'module') {
-        onRequireESM?.(filename)
-        setOwnProperty(_module, 'exports', require(filename))
-        return
-      }
+    if (filename.endsWith('.cjs')) {
+      format = 'commonjs'
+    } else if (filename.endsWith('.js')) {
+      const pkg = readPackageScope(filename)
+      format = pkg?.data?.type
+    }
+
+    // ES modules are not isolated, we load them with the native require
+    if (format === 'module' || ISOLATED_REQUIRE_DETECTED_ESM.has(filename)) {
+      setOwnProperty(_module, 'exports', requireESM(filename, _module.parent, onRequireESM))
+      return
     }
 
     let compiledScript
@@ -115,7 +119,24 @@ function setDefaultRequireExtensions (currentExtensions, requireFromRootDirector
 
       const moduleWrappedContent = Module.wrap(moduleContent)
 
-      compiledScript = compileScript(moduleWrappedContent, filename, false)
+      try {
+        compiledScript = compileScript(moduleWrappedContent, filename, false)
+      } catch (error) {
+        // https://github.com/nodejs/node/blob/v22.18.0/lib/internal/modules/cjs/loader.js#L1609
+        // when the format is not explicitly commonjs node detects ES module syntax by
+        // checking the syntax error of the commonjs compile. we don't replicate the detection,
+        // we let the native require decide: it loads the file as ES module or throws the error
+        if (error?.name !== 'SyntaxError' || format === 'commonjs' || process.features.require_module !== true) {
+          throw error
+        }
+
+        const esmExports = requireESM(filename, _module.parent, onRequireESM)
+
+        // remember the result so next renders go directly to the native require
+        ISOLATED_REQUIRE_DETECTED_ESM.add(filename)
+        setOwnProperty(_module, 'exports', esmExports)
+        return
+      }
 
       ISOLATED_REQUIRE_SCRIPT_CACHE.set(filename, compiledScript)
     }
@@ -163,6 +184,17 @@ function setDefaultRequireExtensions (currentExtensions, requireFromRootDirector
   }
 
   Object.assign(currentExtensions, extensions)
+}
+
+// ES modules are loaded with the native require (not isolated), we create the require
+// from the path of the module that requires it, so node reports the right parent module
+// in errors
+function requireESM (filename, parentModule, onRequireESM) {
+  const requireFromParent = parentModule?.filename ? Module.createRequire(parentModule.filename) : require
+  const esmExports = requireFromParent(filename)
+  // we notify only after the module loads, so a file that fails to load does not produce the notification
+  onRequireESM?.(filename)
+  return esmExports
 }
 
 // https://github.com/nodejs/node/blob/v18.14.2/lib/internal/modules/cjs/loader.js#L225
