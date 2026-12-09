@@ -7070,6 +7070,402 @@ describe('docx html embed', () => {
         }
       })
 
+      it(`${mode} mode - <table> th rowspan and colspan in thead should not shift cells of tbody rows`, async () => {
+        const templateStr = [
+          '<table>',
+          '<thead>',
+          '<tr>',
+          '<th rowspan="2">Region</th>',
+          '<th colspan="2">H1</th>',
+          '</tr>',
+          '<tr>',
+          '<th>Q1</th>',
+          '<th>Q2</th>',
+          '</tr>',
+          '</thead>',
+          '<tbody>',
+          '<tr>',
+          '<td>EMEA</td>',
+          '<td>1</td>',
+          '<td>2</td>',
+          '</tr>',
+          '<tr>',
+          '<td>APAC</td>',
+          '<td>3</td>',
+          '<td>4</td>',
+          '</tr>',
+          '<tr>',
+          '<td>AMER</td>',
+          '<td>5</td>',
+          '<td>6</td>',
+          '</tr>',
+          '</tbody>',
+          '</table>'
+        ].join('')
+
+        const docxTemplateBuf = fs.readFileSync(path.join(docxDirPath, `${mode === 'block' ? 'html-embed-block' : 'html-embed-inline'}.docx`))
+
+        const result = await reporter.render({
+          template: {
+            engine: 'handlebars',
+            recipe: 'docx',
+            docx: {
+              templateAsset: {
+                content: docxTemplateBuf
+              }
+            }
+          },
+          data: {
+            html: createHtml(templateStr, [])
+          }
+        })
+
+        // Write document for easier debugging
+        fs.writeFileSync(outputPath, result.content)
+
+        const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+        const paragraphAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:p')
+
+        should(paragraphAtRootNodes.length).be.eql(mode === 'block' ? 0 : 1)
+
+        const tableAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:tbl')
+
+        should(tableAtRootNodes.length).be.eql(mode === 'block' ? 1 : 0)
+
+        // text, vMerge and gridSpan expected for each cell of each row
+        const expectedRows = [
+          [{ text: 'Region', vMerge: 'restart' }, { text: 'H1', gridSpan: '2' }],
+          [{ text: '', vMerge: 'continue' }, { text: 'Q1' }, { text: 'Q2' }],
+          [{ text: 'EMEA' }, { text: '1' }, { text: '2' }],
+          [{ text: 'APAC' }, { text: '3' }, { text: '4' }],
+          [{ text: 'AMER' }, { text: '5' }, { text: '6' }]
+        ]
+
+        if (mode !== 'block') {
+          const runNodes = nodeListToArray(paragraphAtRootNodes[0].getElementsByTagName('w:r'))
+          const texts = expectedRows.flat().map((c) => c.text).filter((t) => t !== '')
+
+          should(runNodes.length).be.eql(texts.length)
+
+          for (let runIdx = 0; runIdx < runNodes.length; runIdx++) {
+            const runNode = runNodes[runIdx]
+            const textNode = runNode.getElementsByTagName('w:t')[0]
+            should(textNode.textContent).be.eql(texts[runIdx])
+          }
+
+          return
+        }
+
+        const tblGridNode = tableAtRootNodes[0].getElementsByTagName('w:tblGrid')[0]
+        const gridColNodes = nodeListToArray(tblGridNode.getElementsByTagName('w:gridCol'))
+
+        should(gridColNodes.length).be.eql(3)
+
+        const rowNodes = nodeListToArray(tableAtRootNodes[0].childNodes).filter((el) => el.nodeName === 'w:tr')
+
+        should(rowNodes.length).be.eql(expectedRows.length)
+
+        for (let rowIdx = 0; rowIdx < rowNodes.length; rowIdx++) {
+          const rowNode = rowNodes[rowIdx]
+          const cellNodes = nodeListToArray(rowNode.childNodes).filter((el) => el.nodeName === 'w:tc')
+          const expectedCells = expectedRows[rowIdx]
+
+          should(cellNodes.length).be.eql(expectedCells.length)
+
+          for (let cellIdx = 0; cellIdx < cellNodes.length; cellIdx++) {
+            const cellNode = cellNodes[cellIdx]
+            const expectedCell = expectedCells[cellIdx]
+            const tcPrNode = findChildNode('w:tcPr', cellNode)
+            const vMergeNode = findChildNode('w:vMerge', tcPrNode)
+            const gridSpanNode = findChildNode('w:gridSpan', tcPrNode)
+
+            if (expectedCell.vMerge != null) {
+              should(vMergeNode).be.ok()
+              should(vMergeNode.getAttribute('w:val')).be.eql(expectedCell.vMerge)
+            } else {
+              should(vMergeNode).be.not.ok()
+            }
+
+            if (expectedCell.gridSpan != null) {
+              should(gridSpanNode).be.ok()
+              should(gridSpanNode.getAttribute('w:val')).be.eql(expectedCell.gridSpan)
+            } else {
+              should(gridSpanNode).be.not.ok()
+            }
+
+            const paragraphNodes = nodeListToArray(cellNode.getElementsByTagName('w:p'))
+
+            should(paragraphNodes.length).be.eql(1)
+
+            const textNodes = nodeListToArray(paragraphNodes[0].getElementsByTagName('w:t'))
+
+            should(textNodes.length).be.eql(1)
+            should(textNodes[0].textContent).be.eql(expectedCell.text)
+          }
+        }
+      })
+
+      it(`${mode} mode - <table> th rowspan="3" in thead should not shift cells of tbody rows`, async () => {
+        const templateStr = [
+          '<table>',
+          '<thead>',
+          '<tr>',
+          '<th rowspan="3">head1-1</th>',
+          '<th>head1-2</th>',
+          '</tr>',
+          '<tr>',
+          '<th>head2-2</th>',
+          '</tr>',
+          '<tr>',
+          '<th>head3-2</th>',
+          '</tr>',
+          '</thead>',
+          '<tbody>',
+          '<tr>',
+          '<td>col1-1</td>',
+          '<td>col1-2</td>',
+          '</tr>',
+          '<tr>',
+          '<td>col2-1</td>',
+          '<td>col2-2</td>',
+          '</tr>',
+          '<tr>',
+          '<td>col3-1</td>',
+          '<td>col3-2</td>',
+          '</tr>',
+          '</tbody>',
+          '</table>'
+        ].join('')
+
+        const docxTemplateBuf = fs.readFileSync(path.join(docxDirPath, `${mode === 'block' ? 'html-embed-block' : 'html-embed-inline'}.docx`))
+
+        const result = await reporter.render({
+          template: {
+            engine: 'handlebars',
+            recipe: 'docx',
+            docx: {
+              templateAsset: {
+                content: docxTemplateBuf
+              }
+            }
+          },
+          data: {
+            html: createHtml(templateStr, [])
+          }
+        })
+
+        // Write document for easier debugging
+        fs.writeFileSync(outputPath, result.content)
+
+        const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+        const paragraphAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:p')
+
+        should(paragraphAtRootNodes.length).be.eql(mode === 'block' ? 0 : 1)
+
+        const tableAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:tbl')
+
+        should(tableAtRootNodes.length).be.eql(mode === 'block' ? 1 : 0)
+
+        // text, vMerge and gridSpan expected for each cell of each row
+        const expectedRows = [
+          [{ text: 'head1-1', vMerge: 'restart' }, { text: 'head1-2' }],
+          [{ text: '', vMerge: 'continue' }, { text: 'head2-2' }],
+          [{ text: '', vMerge: 'continue' }, { text: 'head3-2' }],
+          [{ text: 'col1-1' }, { text: 'col1-2' }],
+          [{ text: 'col2-1' }, { text: 'col2-2' }],
+          [{ text: 'col3-1' }, { text: 'col3-2' }]
+        ]
+
+        if (mode !== 'block') {
+          const runNodes = nodeListToArray(paragraphAtRootNodes[0].getElementsByTagName('w:r'))
+          const texts = expectedRows.flat().map((c) => c.text).filter((t) => t !== '')
+
+          should(runNodes.length).be.eql(texts.length)
+
+          for (let runIdx = 0; runIdx < runNodes.length; runIdx++) {
+            const runNode = runNodes[runIdx]
+            const textNode = runNode.getElementsByTagName('w:t')[0]
+            should(textNode.textContent).be.eql(texts[runIdx])
+          }
+
+          return
+        }
+
+        const tblGridNode = tableAtRootNodes[0].getElementsByTagName('w:tblGrid')[0]
+        const gridColNodes = nodeListToArray(tblGridNode.getElementsByTagName('w:gridCol'))
+
+        should(gridColNodes.length).be.eql(2)
+
+        const rowNodes = nodeListToArray(tableAtRootNodes[0].childNodes).filter((el) => el.nodeName === 'w:tr')
+
+        should(rowNodes.length).be.eql(expectedRows.length)
+
+        for (let rowIdx = 0; rowIdx < rowNodes.length; rowIdx++) {
+          const rowNode = rowNodes[rowIdx]
+          const cellNodes = nodeListToArray(rowNode.childNodes).filter((el) => el.nodeName === 'w:tc')
+          const expectedCells = expectedRows[rowIdx]
+
+          should(cellNodes.length).be.eql(expectedCells.length)
+
+          for (let cellIdx = 0; cellIdx < cellNodes.length; cellIdx++) {
+            const cellNode = cellNodes[cellIdx]
+            const expectedCell = expectedCells[cellIdx]
+            const tcPrNode = findChildNode('w:tcPr', cellNode)
+            const vMergeNode = findChildNode('w:vMerge', tcPrNode)
+            const gridSpanNode = findChildNode('w:gridSpan', tcPrNode)
+
+            if (expectedCell.vMerge != null) {
+              should(vMergeNode).be.ok()
+              should(vMergeNode.getAttribute('w:val')).be.eql(expectedCell.vMerge)
+            } else {
+              should(vMergeNode).be.not.ok()
+            }
+
+            if (expectedCell.gridSpan != null) {
+              should(gridSpanNode).be.ok()
+              should(gridSpanNode.getAttribute('w:val')).be.eql(expectedCell.gridSpan)
+            } else {
+              should(gridSpanNode).be.not.ok()
+            }
+
+            const paragraphNodes = nodeListToArray(cellNode.getElementsByTagName('w:p'))
+
+            should(paragraphNodes.length).be.eql(1)
+
+            const textNodes = nodeListToArray(paragraphNodes[0].getElementsByTagName('w:t'))
+
+            should(textNodes.length).be.eql(1)
+            should(textNodes[0].textContent).be.eql(expectedCell.text)
+          }
+        }
+      })
+
+      it(`${mode} mode - <table> td rowspan in tbody should not shift cells of tfoot rows`, async () => {
+        const templateStr = [
+          '<table>',
+          '<tbody>',
+          '<tr>',
+          '<td rowspan="2">col1-1</td>',
+          '<td>col1-2</td>',
+          '</tr>',
+          '<tr>',
+          '<td>col2-2</td>',
+          '</tr>',
+          '</tbody>',
+          '<tfoot>',
+          '<tr>',
+          '<td>foot1-1</td>',
+          '<td>foot1-2</td>',
+          '</tr>',
+          '<tr>',
+          '<td>foot2-1</td>',
+          '<td>foot2-2</td>',
+          '</tr>',
+          '</tfoot>',
+          '</table>'
+        ].join('')
+
+        const docxTemplateBuf = fs.readFileSync(path.join(docxDirPath, `${mode === 'block' ? 'html-embed-block' : 'html-embed-inline'}.docx`))
+
+        const result = await reporter.render({
+          template: {
+            engine: 'handlebars',
+            recipe: 'docx',
+            docx: {
+              templateAsset: {
+                content: docxTemplateBuf
+              }
+            }
+          },
+          data: {
+            html: createHtml(templateStr, [])
+          }
+        })
+
+        // Write document for easier debugging
+        fs.writeFileSync(outputPath, result.content)
+
+        const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+        const paragraphAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:p')
+
+        should(paragraphAtRootNodes.length).be.eql(mode === 'block' ? 0 : 1)
+
+        const tableAtRootNodes = nodeListToArray(doc.getElementsByTagName('w:body')[0].childNodes).filter((el) => el.nodeName === 'w:tbl')
+
+        should(tableAtRootNodes.length).be.eql(mode === 'block' ? 1 : 0)
+
+        // text, vMerge and gridSpan expected for each cell of each row
+        const expectedRows = [
+          [{ text: 'col1-1', vMerge: 'restart' }, { text: 'col1-2' }],
+          [{ text: '', vMerge: 'continue' }, { text: 'col2-2' }],
+          [{ text: 'foot1-1' }, { text: 'foot1-2' }],
+          [{ text: 'foot2-1' }, { text: 'foot2-2' }]
+        ]
+
+        if (mode !== 'block') {
+          const runNodes = nodeListToArray(paragraphAtRootNodes[0].getElementsByTagName('w:r'))
+          const texts = expectedRows.flat().map((c) => c.text).filter((t) => t !== '')
+
+          should(runNodes.length).be.eql(texts.length)
+
+          for (let runIdx = 0; runIdx < runNodes.length; runIdx++) {
+            const runNode = runNodes[runIdx]
+            const textNode = runNode.getElementsByTagName('w:t')[0]
+            should(textNode.textContent).be.eql(texts[runIdx])
+          }
+
+          return
+        }
+
+        const tblGridNode = tableAtRootNodes[0].getElementsByTagName('w:tblGrid')[0]
+        const gridColNodes = nodeListToArray(tblGridNode.getElementsByTagName('w:gridCol'))
+
+        should(gridColNodes.length).be.eql(2)
+
+        const rowNodes = nodeListToArray(tableAtRootNodes[0].childNodes).filter((el) => el.nodeName === 'w:tr')
+
+        should(rowNodes.length).be.eql(expectedRows.length)
+
+        for (let rowIdx = 0; rowIdx < rowNodes.length; rowIdx++) {
+          const rowNode = rowNodes[rowIdx]
+          const cellNodes = nodeListToArray(rowNode.childNodes).filter((el) => el.nodeName === 'w:tc')
+          const expectedCells = expectedRows[rowIdx]
+
+          should(cellNodes.length).be.eql(expectedCells.length)
+
+          for (let cellIdx = 0; cellIdx < cellNodes.length; cellIdx++) {
+            const cellNode = cellNodes[cellIdx]
+            const expectedCell = expectedCells[cellIdx]
+            const tcPrNode = findChildNode('w:tcPr', cellNode)
+            const vMergeNode = findChildNode('w:vMerge', tcPrNode)
+            const gridSpanNode = findChildNode('w:gridSpan', tcPrNode)
+
+            if (expectedCell.vMerge != null) {
+              should(vMergeNode).be.ok()
+              should(vMergeNode.getAttribute('w:val')).be.eql(expectedCell.vMerge)
+            } else {
+              should(vMergeNode).be.not.ok()
+            }
+
+            if (expectedCell.gridSpan != null) {
+              should(gridSpanNode).be.ok()
+              should(gridSpanNode.getAttribute('w:val')).be.eql(expectedCell.gridSpan)
+            } else {
+              should(gridSpanNode).be.not.ok()
+            }
+
+            const paragraphNodes = nodeListToArray(cellNode.getElementsByTagName('w:p'))
+
+            should(paragraphNodes.length).be.eql(1)
+
+            const textNodes = nodeListToArray(paragraphNodes[0].getElementsByTagName('w:t'))
+
+            should(textNodes.length).be.eql(1)
+            should(textNodes[0].textContent).be.eql(expectedCell.text)
+          }
+        }
+      })
+
       it(`${mode} mode - <table> td rowspan layout #1 (rowspan set on different rows making placeholders on the last row)`, async () => {
         const templateStr = [
           '<table>',

@@ -31,6 +31,7 @@ export default function useEntityTree (main, {
   onRemove,
   onClone,
   onRename,
+  listContainerRef,
   listRef,
   contextMenuRef
 }) {
@@ -58,6 +59,7 @@ export default function useEntityTree (main, {
   }, [defaultGroupMode, groupMode])
 
   const { collapsedInfo, toggleNodeCollapse, collapseHandler } = useCollapsed({
+    listContainerRef,
     listRef
   })
 

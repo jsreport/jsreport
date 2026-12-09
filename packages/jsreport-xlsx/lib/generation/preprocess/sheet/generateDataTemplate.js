@@ -1,4 +1,3 @@
-/* global structuredClone */
 const { DOMParser } = require('@xmldom/xmldom')
 
 const {
@@ -6,6 +5,7 @@ const {
   recreateNodeWithNewDoc
 } = require('../../../utils')
 
+const dataTemplate = require('../../dataTemplate')
 const { getConditionCellsOutside } = require('./logicBlocks')
 
 module.exports = function generateDataTemplate (
@@ -133,72 +133,15 @@ module.exports = function generateDataTemplate (
     }
   }
 
-  const outOfLoopData = {
-    items: [],
-    idx: -1
-  }
-
   // we process the logic blocks in the order they were started, this ensures
   // that the wrapper calls of outer logic blocks are put before the inner ones
   for (const logicBlock of dynamicParts.logicBlocks) {
     if (logicBlock.kind === 'loop') {
-      addLoopCalls(templateManager, parsedSheet, outOfLoopData, logicBlock)
+      addLoopCalls(templateManager, parsedSheet, logicBlock)
     } else if (logicBlock.kind === 'condition') {
       addConditionCalls(templateManager, parsedSheet, logicBlock)
     } else {
       throw new Error(`Logic block "${logicBlock.kind}" is not supported`)
-    }
-  }
-
-  // we process out of loop items after loops to ensure a proper order
-  // of wrapper calls
-  for (const outOfLoopItem of outOfLoopData.items) {
-    for (const type of ['left', 'right']) {
-      if (outOfLoopItem[type] == null) {
-        continue
-      }
-
-      const outOfLoopSide = outOfLoopItem[type]
-      const loopItem = outOfLoopItem.loopItem
-      const loopLevel = loopItem.hierarchyId.split('#').length
-      const isOuterLevel = loopLevel === 1
-
-      // we need to move the cells that are out of the loop above the loop helper call,
-      // this ensures that these cells does not have access to the context in the loop
-      outOfLoopItem.part.children.push(`{{#*inline "__outOfLoop${outOfLoopSide.idx}__"}}`)
-
-      for (let idx = 0; idx < outOfLoopSide.cellRefs.length; idx++) {
-        const cellRef = outOfLoopSide.cellRefs[idx]
-        const isFirst = idx === 0
-
-        const currentParsedCellRef = parsedSheet.cells.get(cellRef)
-        const cellPart = templateManager.getRowCellPart(outOfLoopSide.rowNumber, currentParsedCellRef.letter)
-        const clonedCellPart = structuredClone(cellPart)
-
-        // clean the cells that are out of the loop and just put the outOfLoopOutput
-        // call on the start cell
-        cellPart.pre = []
-        cellPart.children = []
-        cellPart.post = []
-
-        if (isFirst) {
-          if (isOuterLevel) {
-            // we include an if condition to preserve the cells that are before/after the loop
-            // but only do it for the outer loops
-            cellPart.pre.push(`{{#if ${loopItem.type === 'block' && type === 'right' ? '@last' : '@first'}}}`)
-          }
-
-          cellPart.children.push(`{{> __outOfLoop${outOfLoopSide.idx}__ ../this }}`)
-
-          if (isOuterLevel) {
-            cellPart.post.unshift('{{/if}}')
-          }
-        }
-
-        outOfLoopItem.part.children.push(clonedCellPart)
-      }
-
-      outOfLoopItem.part.children.push('{{/inline}}')
     }
   }
 
@@ -236,18 +179,17 @@ module.exports = function generateDataTemplate (
     }
   }
 
-  dataTemplateParts.push(inlinePartials.join('\n'))
+  dataTemplateParts.push(...inlinePartials)
 
-  templateManager.processParts((content) => {
-    dataTemplateParts.push(content)
-  })
+  dataTemplateParts.push(templateManager.getParts())
 
   // insert a call to resolve any possible last processing
   dataTemplateParts.push(
     getDataHelperCall('lastProcessing', null, { isBlock: false })
   )
 
-  return dataTemplateParts.join('\n')
+  // the nodes of the data template, they are rendered with the dataTemplate api
+  return dataTemplateParts
 }
 
 function getTemplateManager () {
@@ -262,11 +204,11 @@ function getTemplateManager () {
       const mapEntry = {}
 
       const contentParts = [
-        getDataHelperCall('r', undefined, {
+        dataTemplate.start(getDataHelperCall('r', undefined, {
           // we could use the element index as the parameter, however
           // we choose to use the row number to allow easier debugging
           valuePart: rowNumber
-        })
+        }))
       ]
 
       for (const cellPart of cellParts) {
@@ -304,7 +246,7 @@ function getTemplateManager () {
         })
       }
 
-      contentParts.push(getDataHelperBlockEndCall())
+      contentParts.push(getBlockEndCall())
 
       mapEntry.idx = parts.length
 
@@ -338,139 +280,223 @@ function getTemplateManager () {
 
       return targetPart
     },
-    // walks the parts in the order of the template (pre, children, post),
-    // the callback receives the string content of the parts
-    processParts (onContent) {
-      for (const part of parts) {
-        const pending = [part]
-
-        while (pending.length > 0) {
-          const pendingPart = pending.shift()
-
-          if (typeof pendingPart === 'string') {
-            onContent(pendingPart)
-          } else {
-            const preParts = pendingPart.pre ?? []
-            const postParts = pendingPart.post ?? []
-            const childrenParts = pendingPart.children ?? []
-
-            pending.unshift(...[
-              ...preParts,
-              ...childrenParts,
-              ...postParts
-            ])
-          }
-        }
-      }
+    hasRowPart (rowNumber) {
+      return rowToIdxPartMap.has(rowNumber)
+    },
+    // the parts are nodes of the data template ({ pre, children, post }), the dataTemplate api
+    // walks them in order
+    getParts () {
+      return parts
     }
   }
 }
 
-function addLoopCalls (templateManager, parsedSheet, outOfLoopData, loopItem) {
-  const startRowPart = templateManager.getRowCellPart(loopItem.block.start.rowNumber)
-  const endRowPart = templateManager.getRowCellPart(loopItem.block.end.rowNumber)
-  const isRowBased = loopItem.type === 'row' || loopItem.type === 'block' || loopItem.type === 'dynamic'
-  let outOfLoopPart
+function addLoopCalls (templateManager, parsedSheet, loopItem) {
+  const { start, end } = loopItem.block
+  const startRowPart = templateManager.getRowCellPart(start.rowNumber)
+  const endRowPart = templateManager.getRowCellPart(end.rowNumber)
+  const startRowCellRefs = parsedSheet.rows.get(start.rowNumber).cellRefs
+  const endRowCellRefs = parsedSheet.rows.get(end.rowNumber).cellRefs
+  const leftCellRefs = startRowCellRefs.slice(0, startRowCellRefs.indexOf(start.cellRef))
+  const rightCellRefs = endRowCellRefs.slice(endRowCellRefs.indexOf(end.cellRef) + 1)
+  const isSingleRow = start.rowNumber === end.rowNumber
 
-  if (isRowBased) {
-    const startRowCellRefs = parsedSheet.rows.get(loopItem.block.start.rowNumber).cellRefs
-    const endRowCellRefs = parsedSheet.rows.get(loopItem.block.end.rowNumber).cellRefs
-    const startCellRefIdx = startRowCellRefs.indexOf(loopItem.block.start.cellRef)
-    const endCellRefIdx = endRowCellRefs.indexOf(loopItem.block.end.cellRef)
+  const hasOutOfLoopLeft = leftCellRefs.length > 0
+  const hasOutOfLoopRight = rightCellRefs.length > 0
+  const isOuterLevel = loopItem.hierarchyId.split('#').length === 1
 
-    const previousCellRefs = startRowCellRefs.slice(0, startCellRefIdx)
-    const nextCellRefs = endRowCellRefs.slice(endCellRefIdx + 1)
-    const outOfLoopItem = {}
+  const isDynamic = loopItem.type === 'dynamic'
 
-    for (const type of ['left', 'right']) {
-      const cellRefs = type === 'left' ? previousCellRefs : nextCellRefs
+  const getLoopContextCall = () => getLogicBlockCall(loopItem, { props: isDynamic ? { dynamic: 'rows' } : {} })
+  const getCellPart = (rowNumber, cellRef) => templateManager.getRowCellPart(rowNumber, parsedSheet.cells.get(cellRef).letter)
 
-      if (cellRefs.length === 0) {
-        continue
-      }
+  // we apply an optimization to evaluate the data expression just once,
+  // it is put before the first loopContext
+  let evaluateCall = getEvaluateCall(loopItem)
 
-      outOfLoopData.idx++
-
-      outOfLoopItem[type] = {
-        idx: outOfLoopData.idx,
-        rowNumber: type === 'left' ? loopItem.block.start.rowNumber : loopItem.block.end.rowNumber,
-        cellRefs
-      }
-    }
-
-    if (Object.keys(outOfLoopItem).length > 0) {
-      outOfLoopItem.part = {
-        children: []
-      }
-
-      outOfLoopPart = outOfLoopItem.part
-
-      outOfLoopItem.loopItem = loopItem
-      outOfLoopData.items.push(outOfLoopItem)
-    }
+  const takeEvaluateCall = () => {
+    const calls = evaluateCall != null ? [evaluateCall] : []
+    evaluateCall = null
+    return calls
   }
 
-  // optimization to evaluate the data expression just once
-  const evaluateCall = getEvaluateCall(loopItem)
-
-  if (loopItem.type === 'dynamic') {
-    startRowPart.pre.push(evaluateCall)
-    startRowPart.pre.push(getLogicBlockCall(loopItem))
-
-    endRowPart.post.unshift(getDataHelperBlockEndCall())
-
-    const startCellPart = templateManager.getRowCellPart(loopItem.block.start.rowNumber, loopItem.block.start.letter)
-
-    // we want to put the column loop wrapper around the cell, we also
-    // set the hierarchyId of this loop as a child loop
-    const loopCallForColumn = getLogicBlockCall(loopItem, {
-      props: {
-        hierarchyId: `${loopItem.hierarchyId}#0`,
-        cellsT: 'columns'
-      }
-    })
-
-    startCellPart.pre.push(loopCallForColumn)
-    startCellPart.post.unshift(getDataHelperBlockEndCall())
-  } else if (loopItem.type === 'vertical') {
-    let isFirstRow = true
-
+  if (loopItem.type === 'vertical') {
+    // for vertical loops each row has its own loopRegion that renders the cell of the
+    // loop again for each item
     for (const rowNumber of loopItem.block.rows) {
-      const parsedRow = parsedSheet.rows.get(rowNumber)
+      const cellRef = parsedSheet.rows.get(rowNumber).cellRefs.find((cellRef) => (
+        parsedSheet.cells.get(cellRef).columnNumber === start.columnNumber
+      ))
 
-      const cellRefsForLoop = parsedRow.cellRefs.filter((cellRef) => {
-        const parsedCell = parsedSheet.cells.get(cellRef)
+      const cellPart = getCellPart(rowNumber, cellRef)
 
-        return (
-          parsedCell.columnNumber >= loopItem.block.start.columnNumber &&
-          parsedCell.columnNumber <= loopItem.block.end.columnNumber
-        )
-      })
+      cellPart.pre.push(
+        dataTemplate.start(getDataHelperCall('loopRegion', { hierarchyId: loopItem.hierarchyId })),
+        ...takeEvaluateCall(),
+        getLoopContextCall()
+      )
 
-      const startCellRef = cellRefsForLoop[0]
-      const parsedStartCell = parsedSheet.cells.get(startCellRef)
-      const startCellPart = templateManager.getRowCellPart(rowNumber, parsedStartCell.letter)
-
-      if (isFirstRow) {
-        startCellPart.pre.push(evaluateCall)
-        isFirstRow = false
-      }
-
-      startCellPart.pre.push(getLogicBlockCall(loopItem))
-
-      // vertical loops are wrapped by row, so the loop has an end for each row
-      startCellPart.post.unshift(getDataHelperBlockEndCall())
+      cellPart.post.unshift(getBlockEndCall(), getBlockEndCall())
     }
-  } else {
-    startRowPart.pre.push(evaluateCall)
-    startRowPart.pre.push(getLogicBlockCall(loopItem))
-    endRowPart.post.unshift(getDataHelperBlockEndCall())
+
+    return
   }
 
-  if (outOfLoopPart) {
-    // reserve the spot, we are going to fill it bellow
-    // when processing out of loop items
-    startRowPart.pre.push(outOfLoopPart)
+  startRowPart.loopRegionEndRows ??= new Set()
+
+  // the loops that start and end in the same rows share a single loopRegion
+  if (!startRowPart.loopRegionEndRows.has(end.rowNumber)) {
+    const isInsideLoopRegion = (node) => node?.insideLoopRegions?.includes(loopItem.hierarchyId) === true
+    const loopRegionStartIdx = startRowPart.pre.findIndex(isInsideLoopRegion)
+    const loopRegionCall = dataTemplate.start(getDataHelperCall('loopRegion', { hierarchyId: loopItem.hierarchyId }))
+
+    startRowPart.pre.splice(loopRegionStartIdx === -1 ? startRowPart.pre.length : loopRegionStartIdx, 0, loopRegionCall)
+    endRowPart.post.splice(endRowPart.post.findLastIndex(isInsideLoopRegion) + 1, 0, getBlockEndCall())
+
+    startRowPart.loopRegionEndRows.add(end.rowNumber)
+  }
+
+  // the start row gets a loopContext inside the row when it has cells out of the loop
+  if (hasOutOfLoopLeft || (isSingleRow && hasOutOfLoopRight)) {
+    const startCellPart = getCellPart(start.rowNumber, start.cellRef)
+    const lastCellPart = getCellPart(start.rowNumber, isSingleRow ? end.cellRef : startRowCellRefs.at(-1))
+
+    startCellPart.pre.push(...takeEvaluateCall(), getLoopContextCall())
+    lastCellPart.post.unshift(getBlockEndCall())
+  }
+
+  // the rows with no cells out of the loop,
+  // the rows with no definition in the template are left out,
+  // there is nothing to wrap for them
+  const firstRowNumber = hasOutOfLoopLeft ? start.rowNumber + 1 : start.rowNumber
+  const lastRowNumber = hasOutOfLoopRight ? end.rowNumber - 1 : end.rowNumber
+  const rowNumbers = []
+
+  for (let rowNumber = firstRowNumber; rowNumber <= lastRowNumber; rowNumber++) {
+    if (templateManager.hasRowPart(rowNumber)) {
+      rowNumbers.push(rowNumber)
+    }
+  }
+
+  // for the rows with no out of loop content, the loopContext wraps the rows.
+  // consecutive rows are wrapped by a single loopContext, and it holds a nested loop region
+  // only when the loopContext starts in an earlier row and the nested loop region ends
+  // inside the rows. otherwise the nested loop region goes outside, and the rows inside it get their own
+  // loopContext calls
+
+  // the nested loop regions that hold each row, from the outer to the inner one.
+  const rowsLoopRegions = []
+
+  for (const rowNumber of rowNumbers) {
+    const loopRegions = []
+    let currentLoopItem = loopItem
+
+    while (currentLoopItem != null) {
+      const parentLoopItem = currentLoopItem
+
+      currentLoopItem = parentLoopItem.children.find((child) => (
+        (child.type === 'row' || child.type === 'block' || child.type === 'dynamic') &&
+        child.block.start.rowNumber <= rowNumber &&
+        rowNumber <= child.block.end.rowNumber
+      ))
+
+      // a loop that starts and ends in the same rows as its parent shares the loop region of the parent,
+      // so it is left out, and the search goes on with the loops nested in it
+      const sharesParentLoopRegion = (
+        currentLoopItem != null &&
+        currentLoopItem.block.start.rowNumber === parentLoopItem.block.start.rowNumber &&
+        currentLoopItem.block.end.rowNumber === parentLoopItem.block.end.rowNumber
+      )
+
+      if (currentLoopItem != null && !sharesParentLoopRegion) {
+        loopRegions.push(currentLoopItem)
+      }
+    }
+
+    rowsLoopRegions.push(loopRegions)
+  }
+
+  // each pass adds one loopContext, it check how many rows that loopContext should wrap
+  let idx = 0
+
+  while (idx < rowNumbers.length) {
+    // the loopContext goes inside the nested loop regions that hold its first row
+    const loopRegions = rowsLoopRegions[idx]
+    let endIdx = idx
+
+    // the loopContext takes the next row while it can hold it
+    while (endIdx + 1 < rowNumbers.length) {
+      // the next row is after the end of the loop region that holds the loopContext
+      if (loopRegions.length > 0 && rowNumbers[endIdx + 1] > loopRegions.at(-1).block.end.rowNumber) {
+        break
+      }
+
+      // the nested loop region that the loopContext should hold to take the next row.
+      // it can not hold it when the nested loop region ends after the rows
+      const nestedLoopRegion = rowsLoopRegions[endIdx + 1][loopRegions.length]
+
+      if (nestedLoopRegion != null && nestedLoopRegion.block.end.rowNumber > rowNumbers.at(-1)) {
+        break
+      }
+
+      endIdx++
+    }
+
+    const insideLoopRegions = loopRegions.map((loopRegion) => loopRegion.hierarchyId)
+    const startCalls = [...takeEvaluateCall(), getLoopContextCall()]
+    const endCalls = [getBlockEndCall()]
+
+    startCalls.insideLoopRegions = insideLoopRegions
+    endCalls.insideLoopRegions = insideLoopRegions
+
+    templateManager.getRowCellPart(rowNumbers[idx]).pre.push(startCalls)
+    templateManager.getRowCellPart(rowNumbers[endIdx]).post.unshift(endCalls)
+
+    idx = endIdx + 1
+  }
+
+  // the end row gets a loopContext inside the row when it has cells out of the loop on the right
+  if (!isSingleRow && hasOutOfLoopRight) {
+    const firstCellPart = getCellPart(end.rowNumber, endRowCellRefs[0])
+    const endCellPart = getCellPart(end.rowNumber, end.cellRef)
+
+    firstCellPart.pre.push(...takeEvaluateCall(), getLoopContextCall())
+    endCellPart.post.unshift(getBlockEndCall())
+  }
+
+  // the dynamic loop renders the cell again for each value of the item,
+  // with a loopRegion and loopContext around the cell
+  if (isDynamic) {
+    const columnsHierarchyId = `${loopItem.hierarchyId}#0`
+    const startCellPart = getCellPart(start.rowNumber, start.cellRef)
+
+    startCellPart.pre.push(
+      dataTemplate.start(getDataHelperCall('loopRegion', { hierarchyId: columnsHierarchyId })),
+      getLogicBlockCall(loopItem, { props: { hierarchyId: columnsHierarchyId, dynamic: 'columns' } })
+    )
+
+    startCellPart.post.unshift(getBlockEndCall(), getBlockEndCall())
+  }
+
+  // out of loop cells handling only matter for the outer loops,
+  // for the inner loops, the cells always rendered in every iteration
+  if (!isOuterLevel) {
+    return
+  }
+
+  // instead of using a single condition and wrapping
+  // all the parts at once, we wrap each part alone so it does not
+  // break the nesting of other blocks
+  for (const [cellRefs, rowNumber, condition] of [
+    [leftCellRefs, start.rowNumber, '@loopRegion.first'],
+    [rightCellRefs, end.rowNumber, loopItem.type === 'block' ? '@loopRegion.last' : '@loopRegion.first']
+  ]) {
+    for (const cellRef of cellRefs) {
+      const cellPart = getCellPart(rowNumber, cellRef)
+
+      cellPart.children.unshift(dataTemplate.start(`{{#if ${condition}}}`))
+      cellPart.children.push(dataTemplate.end('{{/if}}'))
+    }
   }
 }
 
@@ -483,7 +509,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
       return call
     }
 
-    const result = `${evaluateCall}\n${call}`
+    const result = [evaluateCall, call]
     evaluateCall = null
     return result
   }
@@ -505,7 +531,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
       const cellPart = templateManager.getRowCellPart(rowNumber, parsedSheet.cells.get(cellRef).letter)
 
       cellPart.pre.push(withEvaluateCall(conditionCall))
-      cellPart.post.unshift(getDataHelperBlockEndCall())
+      cellPart.post.unshift(getBlockEndCall())
     }
 
     return
@@ -523,7 +549,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
     const endRowPart = templateManager.getRowCellPart(conditionItem.block.end.rowNumber)
 
     startRowPart.pre.push(withEvaluateCall(conditionCall))
-    endRowPart.post.unshift(getDataHelperBlockEndCall())
+    endRowPart.post.unshift(getBlockEndCall())
 
     return
   }
@@ -534,7 +560,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
     const endCellPart = templateManager.getRowCellPart(conditionItem.block.end.rowNumber, parsedSheet.cells.get(conditionItem.block.end.cellRef).letter)
 
     startCellPart.pre.push(withEvaluateCall(conditionCall))
-    endCellPart.post.unshift(getDataHelperBlockEndCall())
+    endCellPart.post.unshift(getBlockEndCall())
 
     return
   }
@@ -551,7 +577,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
     const lastCellPartInStartRow = templateManager.getRowCellPart(conditionItem.block.start.rowNumber, parsedSheet.cells.get(startRowCellRefs.at(-1)).letter)
 
     firstCellPartInStartRow.pre.push(withEvaluateCall(conditionCall))
-    lastCellPartInStartRow.post.unshift(getDataHelperBlockEndCall())
+    lastCellPartInStartRow.post.unshift(getBlockEndCall())
   }
 
   // the middle rows of the condition (excluding the start and end rows when they are kept),
@@ -581,9 +607,9 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
 
     // the call ends before the end row when it is kept, otherwise after it
     if (hasCellsAfter) {
-      endRowPart.pre.unshift(getDataHelperBlockEndCall())
+      endRowPart.pre.unshift(getBlockEndCall())
     } else {
-      endRowPart.post.unshift(getDataHelperBlockEndCall())
+      endRowPart.post.unshift(getBlockEndCall())
     }
   }
 
@@ -599,7 +625,7 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
     const lastCellPartInEndRow = templateManager.getRowCellPart(conditionItem.block.end.rowNumber, parsedSheet.cells.get(conditionItem.block.end.cellRef).letter)
 
     firstCellPartInEndRow.pre.push(withEvaluateCall(conditionCall))
-    lastCellPartInEndRow.post.unshift(getDataHelperBlockEndCall())
+    lastCellPartInEndRow.post.unshift(getBlockEndCall())
   }
 }
 
@@ -609,16 +635,15 @@ function addConditionCalls (templateManager, parsedSheet, conditionItem) {
 // multiple calls) and they are not evaluated at all when the content is rendered empty (keepCells)
 function getEvaluateCall (logicBlock) {
   const { argsPart } = parseLogicBlockStartCall(logicBlock)
-  const props = { hierarchyId: logicBlock.hierarchyId }
 
-  return getDataHelperCall('evaluate', props, {
-    content: getDataHelperCall('args', props, { isBlock: false, valuePart: argsPart })
+  return getDataHelperCall('evaluate', { hierarchyId: logicBlock.hierarchyId }, {
+    content: getDataHelperCall('args', null, { isBlock: false, valuePart: argsPart })
   })
 }
 
 function getLogicBlockCall (logicBlock, customPart = {}) {
   const { asPart } = parseLogicBlockStartCall(logicBlock)
-  const dataHelperName = logicBlock.kind === 'loop' ? 'loop' : 'condition'
+  const dataHelperName = logicBlock.kind === 'loop' ? 'loopContext' : 'condition'
 
   const props = {
     hierarchyId: logicBlock.hierarchyId,
@@ -651,7 +676,11 @@ function getLogicBlockCall (logicBlock, customPart = {}) {
     dataHelperOpts.asPart = asPart
   }
 
-  return getDataHelperCall(dataHelperName, props, dataHelperOpts)
+  return dataTemplate.start(getDataHelperCall(dataHelperName, props, dataHelperOpts))
+}
+
+function getBlockEndCall () {
+  return dataTemplate.end(getDataHelperBlockEndCall())
 }
 
 function parseLogicBlockStartCall (logicBlock) {

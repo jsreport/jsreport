@@ -275,17 +275,26 @@ const __xlsxD = (function () {
   // the arguments are evaluated once and reused for logic blocks with same hierarchy,
   // it resets the arguments to null when content should be treated as empty cells
   function evaluate (options) {
+    const Handlebars = require('handlebars')
     const { runtime } = getFileData(options.data.xlsxFilePath)
     const hierarchyId = options.hash.hierarchyId
 
     assertOk(hierarchyId != null, 'hierarchyId arg is required')
+
+    if (options.data.loopRegion?.pass > 0 && runtime.logicBlocks.getArgs(hierarchyId, options.data.loopPath) !== undefined) {
+      return ''
+    }
 
     if (options.data.renderEmptyCells === true) {
       runtime.logicBlocks.setArgs(hierarchyId, options.data.loopPath, null)
       return ''
     }
 
-    options.fn(this)
+    const newData = Handlebars.createFrame(options.data)
+
+    newData.evaluatedHierarchyId = hierarchyId
+
+    options.fn(this, { data: newData })
 
     return ''
   }
@@ -294,9 +303,10 @@ const __xlsxD = (function () {
   function args (...values) {
     const options = values.pop()
     const { runtime } = getFileData(options.data.xlsxFilePath)
-    const { t, hierarchyId, ...hash } = options.hash
+    const hierarchyId = options.data.evaluatedHierarchyId
+    const { t, ...hash } = options.hash
 
-    assertOk(hierarchyId != null, 'hierarchyId arg is required')
+    assertOk(hierarchyId != null, 'args should be called inside evaluate')
 
     runtime.logicBlocks.setArgs(hierarchyId, options.data.loopPath, { value: values[0], hash })
 
@@ -416,18 +426,84 @@ const __xlsxD = (function () {
     return ''
   }
 
-  // executes a different types of loops over data and tracks the loop information in the internal data
-  // to update row, cell indexes
-  function loop (options) {
+  // wraps the content of a loop (row or cells) and handles its iterations, it renders the rows once and then again
+  // for each iteration queued by the loopContext calls inside it
+  function loopRegion (options) {
     const Handlebars = require('handlebars')
-    const customCellsForColumns = options.hash.cellsT === 'columns'
+    const newData = Handlebars.createFrame(options.data)
+
+    const regionState = {
+      // the loop that starts the loop region
+      hierarchyId: options.hash.hierarchyId,
+      // the loop region that wraps this one
+      parent: options.data.loopRegion ?? null,
+      pass: 0,
+      // the iterations to render next, a range of iterations for each loop ({ hierarchyId, index, lastIndex })
+      queue: [],
+      // the iteration of the current render ({ hierarchyId, index })
+      current: null,
+      // the state of all the loops (loopContext) in the loop region
+      loops: new Map(),
+      // get the region that contains the specific loop hierarchyId,
+      // search is done from inner to outer regions
+      getRegionOfLoop (hierarchyId) {
+        let region = this
+
+        while (region != null) {
+          if (region.hierarchyId === hierarchyId || region.loops.has(hierarchyId)) {
+            return region
+          }
+
+          region = region.parent
+        }
+
+        return this
+      },
+      get first () {
+        return this.pass === 0 && (this.parent?.first ?? true)
+      },
+      get last () {
+        return this.queue.length === 0 && (this.parent?.last ?? true)
+      }
+    }
+
+    newData.loopRegion = regionState
+
+    options.fn(this, { ...options, data: newData })
+
+    while (regionState.queue.length > 0) {
+      const nextRange = regionState.queue[0]
+
+      regionState.pass++
+      regionState.current = { hierarchyId: nextRange.hierarchyId, index: nextRange.index }
+
+      // the range is removed from the queue when its last iteration is taken
+      if (nextRange.index === nextRange.lastIndex) {
+        regionState.queue.shift()
+      } else {
+        nextRange.index++
+      }
+
+      options.fn(this, { ...options, data: newData })
+    }
+
+    return ''
+  }
+
+  // wraps the cells that are really part of a loop, and it sets the context of the
+  // iteration for these cells.
+  // in the first render it gets the resolved items of the loop and queues the next
+  // iterations for the loopRegion.
+  function loopContext (options) {
+    const Handlebars = require('handlebars')
+    const dynamicPart = options.hash.dynamic
+    const isDynamicColumnsPart = dynamicPart === 'columns'
+    const isVertical = options.hash.vertical === true
     const start = options.hash.start
     const columnStart = options.hash.columnStart
     const end = options.hash.end
     const columnEnd = options.hash.columnEnd
     const hierarchyId = options.hash.hierarchyId
-    const newData = Handlebars.createFrame(options.data)
-    const isVertical = options.hash.vertical === true
     const renderEmptyCells = options.data.renderEmptyCells === true
 
     const { runtime } = getFileData(options.data.xlsxFilePath)
@@ -436,119 +512,141 @@ const __xlsxD = (function () {
     assertOk(columnStart != null, 'columnStart arg is required')
     assertOk(columnEnd != null, 'columnEnd arg is required')
     assertOk(hierarchyId != null, 'hierarchyId arg is required')
+    assertOk(options.data.loopRegion != null, `loop context (hierarchyId: ${hierarchyId}) should be inside a loop region`)
 
-    const logicBlockArgs = customCellsForColumns ? null : runtime.logicBlocks.getArgs(hierarchyId, options.data.loopPath)
+    // the loop context can be inside a nested loop region,
+    // the iterations of the loop are always in the loop region of the loop so we must to find it
+    const regionState = options.data.loopRegion.getRegionOfLoop(hierarchyId)
 
-    assertOk(renderEmptyCells || customCellsForColumns || logicBlockArgs != null, `arguments of loop (hierarchyId: ${hierarchyId}) were not evaluated`)
+    let loopState = regionState.loops.get(hierarchyId)
 
-    const argsHash = logicBlockArgs?.hash ?? {}
-    const data = logicBlockArgs?.value
-    const customCells = argsHash.cells
+    if (loopState == null) {
+      let targetData
+      let emptyCells = false
 
-    let targetData = data
+      if (isDynamicColumnsPart) {
+        // the values of the columns are the item of the row, there are no arguments to evaluate
+        targetData = options.data.emptyCells === true ? [] : this
+      } else {
+        const logicBlockArgs = runtime.logicBlocks.getArgs(hierarchyId, options.data.loopPath)
 
-    if (Object.hasOwn(argsHash, 'cells')) {
-      targetData = customCells
+        assertOk(renderEmptyCells || logicBlockArgs != null, `arguments of loop (hierarchyId: ${hierarchyId}) were not evaluated`)
 
-      if (customCells == null || customCells.length === 0) {
-        newData.emptyCells = true
+        if (dynamicPart === 'rows') {
+          targetData = logicBlockArgs?.hash?.cells
+          // the columns are not rendered with values when there are no rows
+          emptyCells = logicBlockArgs != null && (targetData == null || targetData.length === 0)
+        } else {
+          targetData = logicBlockArgs?.value
+        }
       }
-    } else if (customCellsForColumns) {
-      targetData = options.data.emptyCells === true ? [] : this
+
+      // for empty data we create an array with one empty object,
+      // this is needed because we want to preserve the original row.
+      // we want to preserve the loop execution too when keepCells was used for conditionals
+      if (
+        targetData == null ||
+        (Array.isArray(targetData) && targetData.length === 0) ||
+        renderEmptyCells
+      ) {
+        targetData = [{}]
+      }
+
+      if (dynamicPart != null && !Array.isArray(targetData)) {
+        throw new Error(`Invalid data to generate dynamic cells. data for ${dynamicPart} is not an array`)
+      }
+
+      let type = end == null ? 'row' : 'block'
+
+      if (isVertical || isDynamicColumnsPart) {
+        type = 'vertical'
+      }
+
+      const loopItem = {
+        kind: 'loop',
+        type,
+        id: null,
+        hierarchyId,
+        start,
+        columnStart,
+        end,
+        columnEnd,
+        length: targetData.length,
+        children: [],
+        completed: false
+      }
+
+      runtime.logicBlocks.register(loopItem)
+
+      loopState = { targetData, loopItem, emptyCells, index: 0 }
+      regionState.loops.set(hierarchyId, loopState)
+
+      // the next iterations are put at the start of the queue (as a range), so the iterations of a nested loop
+      // are rendered before the next iterations of the parent loop
+      if (targetData.length > 1) {
+        regionState.queue.unshift({ hierarchyId, index: 1, lastIndex: targetData.length - 1 })
+      }
+    } else if (regionState.current?.hierarchyId === hierarchyId && regionState.current.index !== loopState.index) {
+      // the loop moves to the next iteration, the loops nested in it start again
+      loopState.index = regionState.current.index
+
+      for (const otherHierarchyId of regionState.loops.keys()) {
+        if (otherHierarchyId.startsWith(`${hierarchyId}#`)) {
+          regionState.loops.delete(otherHierarchyId)
+        }
+      }
     }
 
-    // for empty data we create an array with one empty object,
-    // this is needed because we want to preserve the original row.
-    // we want to preserve the loop execution too when keepCells was used for conditionals
-    if (
-      targetData == null ||
-      (Array.isArray(targetData) && targetData.length === 0) ||
-      renderEmptyCells
-    ) {
-      targetData = [{}]
-    }
+    const index = loopState.index
 
-    let type
-
-    if (customCells) {
-      type = 'row'
-    } else if (isVertical || customCellsForColumns) {
-      type = 'vertical'
-    } else {
-      type = end == null ? 'row' : 'block'
-    }
-
-    const loopItem = {
-      kind: 'loop',
-      type,
-      id: null,
-      hierarchyId,
-      start,
-      columnStart,
-      end,
-      columnEnd,
-      length: targetData.length,
-      children: [],
-      completed: false
-    }
-
-    runtime.logicBlocks.register(loopItem)
+    const { targetData, loopItem } = loopState
+    const newData = Handlebars.createFrame(options.data)
 
     newData.currentLogicBlockId = loopItem.id
+    newData.index = index
+    newData.key = index
 
-    const dynamicCells = customCells || customCellsForColumns
-
-    if (dynamicCells && !Array.isArray(targetData)) {
-      throw new Error(`Invalid data to generate dynamic cells. data for ${customCells ? 'rows' : 'columns'} is not an array`)
+    if (isDynamicColumnsPart) {
+      // the columns keep the @first, @last of the rows
+      newData.firstColumn = index === 0
+      newData.lastColumn = index === targetData.length - 1
+      newData.columnIndex = index
+    } else {
+      newData.first = index === 0
+      newData.last = index === targetData.length - 1
     }
 
-    for (let i = 0; i < targetData.length; i++) {
-      newData.index = i
-      newData.key = i
+    if (dynamicPart === 'rows') {
+      newData.rowIndex = index
 
-      if (customCellsForColumns) {
-        newData.firstColumn = i === 0
-        newData.lastColumn = i === targetData.length - 1
-        newData.columnIndex = i
-      } else {
-        newData.first = i === 0
-        newData.last = i === targetData.length - 1
+      if (loopState.emptyCells) {
+        newData.emptyCells = true
       }
-
-      if (customCells) {
-        newData.rowIndex = i
-      }
-
-      let dataForItem = targetData[i]
-
-      if (dynamicCells && dataForItem != null && typeof dataForItem === 'object' && !Array.isArray(dataForItem)) {
-        // when dynamic cells if data is plain object, use the value property
-        dataForItem = dataForItem.value ?? ''
-      }
-
-      const newOptions = {
-        ...options,
-        data: newData
-      }
-
-      const addBlockParams = options.fn.blockParams != null && options.fn.blockParams > 0
-
-      if (addBlockParams) {
-        // since we use our custom loop helper (not the built-in each)
-        // we need propagate the expected block params from the loop in order
-        // for the body of the loop helper to render the values appropriately.
-        // we detect if the user is expecting block params by checking options.fn.blockParams
-        newOptions.blockParams = [dataForItem, newData.key].slice(0, options.fn.blockParams)
-      }
-
-      // the loop iterations where the content is rendered ("/<loop hierarchyId>:<index>/..."),
-      // it identifies the iteration even when the loop is inside other loops
-      newData.loopPath = `${options.data.loopPath ?? ''}/${hierarchyId}:${i}`
-
-      options.fn(dataForItem, newOptions)
     }
 
-    loopItem.completed = true
+    // the loop iterations where the content is rendered ("/<loop hierarchyId>:<index>/..."),
+    // it identifies the iteration even when the loop is inside other loops
+    newData.loopPath = `${options.data.loopPath ?? ''}/${hierarchyId}:${index}`
+
+    let dataForItem = targetData[index]
+
+    if (dynamicPart != null && dataForItem != null && typeof dataForItem === 'object' && !Array.isArray(dataForItem)) {
+      // for the dynamic loop, when the value is a plain object we use its value property
+      dataForItem = dataForItem.value ?? ''
+    }
+
+    const newOptions = { ...options, data: newData }
+
+    if (options.fn.blockParams != null && options.fn.blockParams > 0) {
+      // propagate the block params expected by the body of the loop
+      newOptions.blockParams = [dataForItem, newData.key].slice(0, options.fn.blockParams)
+    }
+
+    options.fn(dataForItem, newOptions)
+
+    if (index === targetData.length - 1) {
+      loopItem.completed = true
+    }
 
     return ''
   }
@@ -1231,7 +1329,8 @@ const __xlsxD = (function () {
     evaluate,
     args,
     condition,
-    loop,
+    loopRegion,
+    loopContext,
     r,
     c,
     cValue,

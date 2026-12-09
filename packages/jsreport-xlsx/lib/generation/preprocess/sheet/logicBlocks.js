@@ -257,11 +257,11 @@ function assertConditionsWithLoopsInRows (parsedSheet, dynamicParts, sheetPath) 
         continue
       }
 
-      const { name } = conditionItem.block
-
       if (isBlockInside(loopItem.block, conditionItem.block)) {
-        throw new Error(`Loops inside {{#${name}}} across cells must be defined in rows that are fully part of the condition. Check loop definition in ${sheetPath}, cell ${loopItem.block.start.cellRef}`)
+        continue
       }
+
+      const { name } = conditionItem.block
 
       throw new Error(`{{#${name}}} across cells can not start or end in the same row of a loop that is not part of it. Check condition definition in ${sheetPath}, cell ${conditionItem.block.start.cellRef}`)
     }
@@ -368,6 +368,32 @@ function getConditionColumnsByRow (parsedSheet, conditionItem) {
   return columnsByRow
 }
 
+// checks if the cell (row and column numbers) is part of the loop
+function isCellInLoop (loop, cellNumbers) {
+  const { start, end } = loop.block
+
+  if (cellNumbers.rowNumber < start.rowNumber || cellNumbers.rowNumber > end.rowNumber) {
+    return false
+  }
+
+  if (loop.type === 'vertical') {
+    return (
+      cellNumbers.columnNumber >= start.columnNumber &&
+      cellNumbers.columnNumber <= end.columnNumber
+    )
+  }
+
+  if (cellNumbers.rowNumber === start.rowNumber && cellNumbers.columnNumber < start.columnNumber) {
+    return false
+  }
+
+  if (cellNumbers.rowNumber === end.rowNumber && cellNumbers.columnNumber > end.columnNumber) {
+    return false
+  }
+
+  return true
+}
+
 // checks if the block is inside (descendant of) the parent block
 function isBlockInside (block, parentBlock) {
   return parentBlock.children.some((childBlock) => childBlock === block || isBlockInside(block, childBlock))
@@ -384,5 +410,7 @@ module.exports = {
   assertNoOpenLogicBlocks,
   assertConditionsWithLoopsInRows,
   assertConditionsWithMergedCells,
-  assertSiblingLoopsInRows
+  assertSiblingLoopsInRows,
+  isCellInLoop,
+  isBlockInside
 }

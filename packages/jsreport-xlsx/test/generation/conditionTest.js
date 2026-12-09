@@ -6288,7 +6288,6 @@ describe('xlsx generation - conditions', () => {
     ['condition-error-text-before-start', /{{#if}} across cells must be at the start of the cell/i],
     ['condition-error-text-after-end', /{{\/if}} across cells must be at the end of the cell/i],
     ['condition-error-inside-vertical-loop', /can not be defined inside vertical loops/i],
-    ['condition-error-loop-in-kept-row', /Loops inside {{#if}} across cells must be defined in rows that are fully part of the condition/i],
     ['condition-error-sibling-loop-shared-row', /can not start or end in the same row of a loop that is not part of it/i],
     ['condition-error-merge-crossing', /Merged cells "C2:D2" can not cross the boundary/i]
   ]

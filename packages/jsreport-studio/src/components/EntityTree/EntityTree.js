@@ -88,6 +88,7 @@ const EntityTree = React.forwardRef(({
     onRemove,
     onClone,
     onRename,
+    listContainerRef,
     listRef,
     contextMenuRef
   })

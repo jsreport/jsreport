@@ -9,7 +9,6 @@ import { values as configuration } from '../../lib/configuration'
 
 const TreeList = React.forwardRef(function TreeList ({ groupMode, entities }, ref) {
   const containerRef = useRef(null)
-  const virtualListRef = useRef(null)
   const allNodesByNodeIdRef = useRef({})
   const rootEntityNodesRef = useRef([])
   const parentNodesByIdRef = useRef({})
@@ -102,8 +101,7 @@ const TreeList = React.forwardRef(function TreeList ({ groupMode, entities }, re
   useImperativeHandle(ref, () => ({
     entityNodesById: entityNodesByIdRef.current,
     getRelativeEntitiesById,
-    node: containerRef.current,
-    virtualList: virtualListRef.current
+    node: containerRef.current
   }))
 
   /*
@@ -148,10 +146,6 @@ const TreeList = React.forwardRef(function TreeList ({ groupMode, entities }, re
         treeIsDraggable
       ),
       length: nodeList.length
-    }
-
-    if (depth === 0) {
-      listProps.ref = virtualListRef
     }
 
     return (

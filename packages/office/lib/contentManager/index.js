@@ -110,6 +110,7 @@ function createContentManager (options = {}) {
         }
       } else if (partDef.placement === 'sequence' && partNodesIndexes.has(partName)) {
         const nodesIndexes = partNodesIndexes.get(partName)
+        const nodesIndexesSet = new Set(nodesIndexes)
         const firstNodeIdx = nodesIndexes[0]
         const lastNodeIdx = nodesIndexes.at(-1)
         // registry indexes of the nodes that are rendered from the slot
@@ -118,7 +119,7 @@ function createContentManager (options = {}) {
         sequenceSlotDataByFirstEl.set(containerNodes[firstNodeIdx], slotData)
 
         for (let nodeIdx = firstNodeIdx + 1; nodeIdx < lastNodeIdx; nodeIdx++) {
-          if (!nodesIndexes.includes(nodeIdx)) {
+          if (!nodesIndexesSet.has(nodeIdx)) {
             sequenceSlotDataByNode.set(containerNodes[nodeIdx], slotData)
           }
         }

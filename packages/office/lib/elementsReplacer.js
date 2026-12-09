@@ -100,18 +100,21 @@ module.exports = function createElementsReplacer (getElements, opts) {
       const domParser = new DOMParser()
       const doc = domParser.parseFromString('<fragment />')
 
+      // we are using a stack for the the items to visit.
+      // the next item is taken from the end, so the items are pushed
+      // in reverse order to visit them in order.
+      // taking items from the start of the array (shift) is slow when there are many items
       const pending = []
 
-      if (topLevelOrder.length > 0) {
-        // start with the top level items in the original content
-        pending.push(...topLevelOrder.map((dataItem) => ({
+      for (let i = topLevelOrder.length - 1; i >= 0; i--) {
+        pending.push({
           containerEl: doc.documentElement,
-          item: dataItem
-        })))
+          item: topLevelOrder[i]
+        })
       }
 
       while (pending.length > 0) {
-        const { containerEl, item, ctx } = pending.shift()
+        const { containerEl, item, ctx } = pending.pop()
         let fromMainBase = false
         let createElement = true
         let baseItem
@@ -232,14 +235,14 @@ module.exports = function createElementsReplacer (getElements, opts) {
           containerForChildrenEl = el
         }
 
-        if (itemChildren?.length > 0) {
-          pending.unshift(...itemChildren.map((childItem) => {
-            return {
-              containerEl: containerForChildrenEl,
-              item: childItem,
-              ctx: itemChildrenCtx.get(childItem) ?? ctx
-            }
-          }))
+        for (let i = (itemChildren?.length ?? 0) - 1; i >= 0; i--) {
+          const childItem = itemChildren[i]
+
+          pending.push({
+            containerEl: containerForChildrenEl,
+            item: childItem,
+            ctx: itemChildrenCtx.get(childItem) ?? ctx
+          })
         }
       }
 
@@ -302,12 +305,14 @@ function createTextRegistry () {
 }
 
 function walkElements (_els, onElement) {
-  const pending = [..._els].map((el) => ({ parentEl: null, el }))
+  // since we are using a stack, the next element is taken from the end, so the elements are
+  // pushed in reverse order to visit them in order
+  const pending = [..._els].reverse().map((el) => ({ parentEl: null, el }))
 
   const activeOnFinishCollection = []
 
   while (pending.length > 0) {
-    const { parentEl, el } = pending.shift()
+    const { parentEl, el } = pending.pop()
 
     const childEls = Array.from(el.childNodes ?? []).filter((node) => {
       // we only care about element, text and comment nodes
@@ -341,7 +346,9 @@ function walkElements (_els, onElement) {
       activeOnFinish.lastEl = childEls.at(-1)
     }
 
-    pending.unshift(...childEls.map((childEl) => ({ parentEl: el, el: childEl })))
+    for (let i = childEls.length - 1; i >= 0; i--) {
+      pending.push({ parentEl: el, el: childEls[i] })
+    }
   }
 }
 

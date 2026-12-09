@@ -603,6 +603,116 @@ describe('docx table', () => {
     }
   })
 
+  it('table with custom col width in cm should produce whole number widths', async () => {
+    const people = [
+      {
+        name: 'Jan',
+        email: 'jan.blaha@foo.com'
+      },
+      {
+        name: 'Boris',
+        email: 'boris@foo.met'
+      }
+    ]
+
+    const colsWidth = ['3cm', '2.5cm']
+
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'table-custom-col-width.docx'))
+          }
+        }
+      },
+      data: {
+        people,
+        colsWidth
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tableWidthEl = doc.getElementsByTagName('w:tblW')[0]
+
+    should(tableWidthEl.getAttribute('w:w')).be.eql('3119')
+    should(tableWidthEl.getAttribute('w:type')).be.eql('dxa')
+
+    const gridColEls = nodeListToArray(doc.getElementsByTagName('w:gridCol'))
+
+    should(gridColEls.map((el) => el.getAttribute('w:w'))).be.eql(['1701', '1418'])
+
+    const rowEls = nodeListToArray(doc.getElementsByTagName('w:tr'))
+
+    for (const rowEl of rowEls) {
+      const cellEls = nodeListToArray(rowEl.getElementsByTagName('w:tc'))
+      const cellWidths = cellEls.map((cellEl) => {
+        const cellPrEl = nodeListToArray(cellEl.childNodes).find((node) => node.nodeName === 'w:tcPr')
+        return nodeListToArray(cellPrEl.childNodes).find((node) => node.nodeName === 'w:tcW').getAttribute('w:w')
+      })
+
+      should(cellWidths).be.eql(['1701', '1418'])
+    }
+  })
+
+  it('table with custom col width in fractional px should produce whole number widths', async () => {
+    const people = [
+      {
+        name: 'Jan',
+        email: 'jan.blaha@foo.com'
+      },
+      {
+        name: 'Boris',
+        email: 'boris@foo.met'
+      }
+    ]
+
+    const colsWidth = ['10.5px', '150px']
+
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'table-custom-col-width.docx'))
+          }
+        }
+      },
+      data: {
+        people,
+        colsWidth
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const tableWidthEl = doc.getElementsByTagName('w:tblW')[0]
+
+    should(tableWidthEl.getAttribute('w:w')).be.eql('2408')
+    should(tableWidthEl.getAttribute('w:type')).be.eql('dxa')
+
+    const gridColEls = nodeListToArray(doc.getElementsByTagName('w:gridCol'))
+
+    should(gridColEls.map((el) => el.getAttribute('w:w'))).be.eql(['158', '2250'])
+
+    const rowEls = nodeListToArray(doc.getElementsByTagName('w:tr'))
+
+    for (const rowEl of rowEls) {
+      const cellEls = nodeListToArray(rowEl.getElementsByTagName('w:tc'))
+      const cellWidths = cellEls.map((cellEl) => {
+        const cellPrEl = nodeListToArray(cellEl.childNodes).find((node) => node.nodeName === 'w:tcPr')
+        return nodeListToArray(cellPrEl.childNodes).find((node) => node.nodeName === 'w:tcW').getAttribute('w:w')
+      })
+
+      should(cellWidths).be.eql(['158', '2250'])
+    }
+  })
+
   it('table with custom col width should not crash when w:tcPr has no w:tcW (e.g. Google Docs export)', async () => {
     // Regression test: w:tcW is optional per OOXML spec. Google Docs DOCX exports
     // omit it because cell widths are inherited from w:tblGrid. Before the fix,
