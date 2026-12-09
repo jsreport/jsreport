@@ -70,62 +70,43 @@ module.exports = (reporter) => {
       evaluate: async (executionInfo, entityInfo) => {
         return templatingEnginesEvaluate(false, executionInfo, entityInfo, req)
       },
-      getAsyncHelperResult: (value) => {
-        const match = typeof value === 'string' && value.match(/^{#asyncHelperResult ([^{}]+)}$/)
-        if (!match || match[0] !== value) {
+      waitForAsyncHelper: (maybeAsyncContent, options) => {
+        const onlyIfPending = options?.onlyIfPending === true
+        const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
+        const executionId = executionChain[executionChain.length - 1]
+        const asyncResultMap = executionAsyncResultsMap.get(executionId)
+        const asyncHelperResultRegExp = /{#asyncHelperResult ([^{}]+)}/
+        const match = typeof maybeAsyncContent === 'string' ? maybeAsyncContent.match(asyncHelperResultRegExp) : null
+
+        if (onlyIfPending && (match == null || match[0] !== maybeAsyncContent || !asyncResultMap?.has(match[1]))) {
           return
         }
 
-        const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
-        const executionId = executionChain[executionChain.length - 1]
-        const asyncResults = executionAsyncResultsMap.get(executionId)
+        return resolveContent()
 
-        if (asyncResults?.has(match[1])) {
-          return Promise.resolve(asyncResults.get(match[1]))
-        }
-      },
-      waitForAsyncHelper: async (maybeAsyncContent) => {
-        const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
-        const executionId = executionChain[executionChain.length - 1]
+        async function resolveContent () {
+          if (asyncResultMap == null) {
+            return maybeAsyncContent
+          }
 
-        if (
-          executionId == null ||
-          !executionAsyncResultsMap.has(executionId) ||
-          typeof maybeAsyncContent !== 'string'
-        ) {
-          return maybeAsyncContent
-        }
+          let content = maybeAsyncContent
+          let matchResult = match
 
-        const asyncResultMap = executionAsyncResultsMap.get(executionId)
-        const asyncHelperResultRegExp = /{#asyncHelperResult ([^{}]+)}/
-        let content = maybeAsyncContent
-        let matchResult
+          while (matchResult != null) {
+            const [placeholder, asyncResultId] = matchResult
+            if (onlyIfPending && !asyncResultMap.has(asyncResultId)) break
 
-        do {
-          if (matchResult != null) {
-            const matchedPart = matchResult[0]
-            const asyncResultId = matchResult[1]
             const result = await asyncResultMap.get(asyncResultId)
-            const isFullMatch = content === matchedPart
-
-            if (typeof result !== 'string' && isFullMatch) {
-              // this allows consuming async helper that returns a value other than string
-              // like an async helper that returns object and it is received as
-              // parameter of another helper
-              content = result
-            } else {
-              content = `${content.slice(0, matchResult.index)}${result}${content.slice(matchResult.index + matchedPart.length)}`
+            if (typeof result !== 'string' && content === placeholder) {
+              return result
             }
-          }
 
-          if (typeof content === 'string') {
+            content = `${content.slice(0, matchResult.index)}${result}${content.slice(matchResult.index + placeholder.length)}`
             matchResult = content.match(asyncHelperResultRegExp)
-          } else {
-            matchResult = null
           }
-        } while (matchResult != null)
 
-        return content
+          return content
+        }
       },
       waitForAsyncHelpers: async () => {
         const executionChain = contextExecutionChainMap.get(context.__sandboxId) || []
@@ -162,6 +143,9 @@ module.exports = (reporter) => {
         return `{#asyncHelperResult ${asyncResultId}}`
       }
     }
+
+    // Extensions can detect support when running with an older core.
+    proxy.templatingEngines.waitForAsyncHelper.supportsOnlyIfPending = true
   })
 
   return async (engine, req) => {

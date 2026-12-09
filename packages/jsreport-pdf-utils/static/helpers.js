@@ -96,7 +96,10 @@ const pdfPageMarker = (type, helperName, input, context) => {
     }
 
     if (typeof value === 'string' && value.startsWith('{#asyncHelperResult ')) {
-      return require('jsreport-proxy').templatingEngines.getAsyncHelperResult?.(value)
+      const { waitForAsyncHelper } = require('jsreport-proxy').templatingEngines
+      if (waitForAsyncHelper.supportsOnlyIfPending) {
+        return waitForAsyncHelper(value, { onlyIfPending: true })
+      }
     }
   }
 
