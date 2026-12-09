@@ -5,10 +5,12 @@ import getEntityTreeCollapsedDefaultValue from '../../helpers/getEntityTreeColla
 import { getNodeTitleDOMId } from './utils'
 
 export default function useCollapsed ({
+  listContainerRef,
   listRef
 }) {
   const [collapsedNodes, setCollapsed] = useState({})
   const pendingAfterCollapsingRef = useRef([])
+  const revealRequestRef = useRef(null)
   // using memo because we want to ensure stable reference to the exposed [collapsedNodes, setCollapsed]
   // useState seems to not return stable array on each render
   const collapsedInfo = useMemo(() => [collapsedNodes, setCollapsed], [collapsedNodes, setCollapsed])
@@ -97,38 +99,34 @@ export default function useCollapsed ({
   }, [listRef, toggleNodeCollapse])
 
   const tryToScrollToListEl = useCallback(async (elId) => {
-    let el
-    let lastEndIndex
+    const listContainer = listContainerRef.current
+    const revealRequest = Symbol(elId)
+    revealRequestRef.current = revealRequest
 
-    // NOTE: this logic is needed to scroll and trigger the load of not visible elements,
-    // this is needed in order for the reveal to work, the target el to reveal is probably not loaded yet
-    // and we must scroll until it is loaded in order to be revealed.
-    // the logic here is a bit hacky because it assumes some things about the way the
-    // virtual list works, it assumes that list is virtualized but nodes are not removed
-    // after they are first rendered, this is fine, but if this was the case not all checks
-    // here will be not appropriate, so if at some point we change how the virtual list work
-    // we should review this logic again
-    while (el == null) {
-      el = document.getElementById(elId)
+    if (listContainer == null) {
+      return
+    }
+
+    while (listContainerRef.current === listContainer && revealRequestRef.current === revealRequest) {
+      const el = document.getElementById(elId)
 
       if (el != null) {
         el.scrollIntoView({ block: 'center', inline: 'center' })
-      } else {
-        const [, endIndex] = listRef.current.virtualList.getVisibleRange()
-
-        // we hit the end of list
-        if (lastEndIndex === endIndex) {
-          break
-        }
-
-        listRef.current.virtualList.scrollTo(endIndex)
-
-        // delay a bit the next iteration so there is some time for the
-        // list to render
-        await new Promise((resolve) => setTimeout(resolve, 100))
+        return
       }
+
+      // An expanded folder can fill the viewport. Scroll through its contents
+      // to let the virtual lists render more rows, even within the same root row.
+      const scrollTop = listContainer.scrollTop
+      listContainer.scrollTop = scrollTop + listContainer.clientHeight
+
+      if (listContainer.scrollTop === scrollTop) {
+        return
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
     }
-  }, [])
+  }, [listContainerRef])
 
   useEffect(() => {
     // we want to trigger this effect anytime collapsedNodes is changed
