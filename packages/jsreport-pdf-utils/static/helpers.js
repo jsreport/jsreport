@@ -68,23 +68,19 @@ const pdfPageMarker = (type, helperName, input, context) => {
   const fields = context?.tagCtx?.props || input?.hash
 
   if (fields) {
-    const descriptors = Object.getOwnPropertyDescriptors(fields)
+    const resolved = { ...fields }
     const pending = []
 
-    for (const descriptor of Object.values(descriptors)) {
-      if (!descriptor.enumerable) {
-        continue
-      }
-
-      const result = getAsyncValue(descriptor.value)
+    for (const key of Object.keys(resolved)) {
+      const result = getAsyncValue(resolved[key])
       if (result != null) {
-        pending.push(result.then((value) => { descriptor.value = value }))
+        pending.push(result.then((value) => { resolved[key] = value }))
       }
     }
 
     return pending.length === 0
-      ? render(fields)
-      : Promise.all(pending).then(() => render(Object.create(Object.getPrototypeOf(fields), descriptors)))
+      ? render(resolved)
+      : Promise.all(pending).then(() => render(resolved))
   }
 
   const pending = getAsyncValue(input)
