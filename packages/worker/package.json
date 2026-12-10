@@ -45,7 +45,7 @@
     "koa": "2.13.1",
     "koa-bodyparser": "4.3.0",
     "listener-collection": "2.1.0",
-    "lodash.omit": "4.5.0",
+    "lodash.omit": "4.18.0",
     "nconf": "0.12.0",
     "puppeteer": "25.16.0"
   },

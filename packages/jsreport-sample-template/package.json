@@ -28,7 +28,7 @@
     "test": "npm run build && mocha test --timeout 20000 && standard"
   },
   "dependencies": {
-    "lodash.omit": "4.5.0"
+    "lodash.omit": "4.18.0"
   },
   "devDependencies": {
     "@jsreport/jsreport-assets": "4.3.4",
