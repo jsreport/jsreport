@@ -42,12 +42,15 @@ module.exports = async (reporter, definition, req, res) => {
     }
   })
 
-  // NOTE: make sure that we default to the old headless mode for now,
-  // we need to pass an explicit value for this, otherwise we get a warning on console.
-  // we will update to the new mode after some time to give some time to have it stable
+  // NOTE: we default to the old headless mode, which puppeteer (>= 22) calls 'shell'
+  // and runs with the separate chrome-headless-shell binary.
+  // 'old' is what we used before puppeteer 22, it is no longer recognized there
+  // (it silently starts the new mode), so we map it to 'shell' for users that still set it.
   // https://developer.chrome.com/articles/new-headless/
-  if (chromeOptions.eval.launchOptions.headless == null || chromeOptions.eval.launchOptions.headless === true || chromeOptions.eval.launchOptions.headless === 'true') {
-    chromeOptions.eval.launchOptions.headless = 'old'
+  const headless = chromeOptions.eval.launchOptions.headless
+
+  if (headless == null || headless === true || headless === 'true' || headless === 'old') {
+    chromeOptions.eval.launchOptions.headless = 'shell'
   }
 
   const phantomEvalOptions = {
