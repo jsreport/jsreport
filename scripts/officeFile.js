@@ -2,6 +2,7 @@
 const os = require('os')
 const path = require('path')
 const fs = require('fs')
+const { parseArgs } = require('util')
 const extractZip = require('extract-zip')
 const ZFolder = require('zfolder')
 const format = require('xml-formatter')
@@ -23,7 +24,7 @@ const desktopPath = path.join(os.homedir(), 'Desktop')
 
 async function main () {
   try {
-    const args = process.argv.slice(2)
+    const { positionals: args } = parseArgs({ allowPositionals: true })
     const command = args[0]
 
     if (command === 'extract') {

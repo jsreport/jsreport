@@ -1,8 +1,9 @@
 const path = require('path')
 const fs = require('fs')
 const spawnSync = require('child_process').spawnSync
+const { parseArgs } = require('util')
 const { getPackagesInWorkspace, getExtensionsInOrder } = require('./shared/extensionsOrder')
-const args = process.argv.slice(2)
+const { positionals: args } = parseArgs({ allowPositionals: true })
 
 const firstCommit = args[0]
 

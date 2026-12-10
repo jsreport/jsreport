@@ -2,10 +2,16 @@ const path = require('path')
 const fs = require('fs')
 const spawnSync = require('child_process').spawnSync
 const readline = require('readline')
+const { parseArgs } = require('util')
 const ignore = require('ignore').default
 const { getPackagesInWorkspace } = require('./shared/extensionsOrder')
 
-const args = process.argv.slice(2)
+const { values: options, positionals: args } = parseArgs({
+  allowPositionals: true,
+  options: {
+    'skip-scripts': { type: 'boolean', default: false }
+  }
+})
 
 const targetPkg = args[0]
 
@@ -16,9 +22,7 @@ if (targetPkg == null || targetPkg === '') {
 const targetVersion = args[1]
 const npmAccess = args[2]
 
-const restArgs = args.slice(2)
-
-const skipScripts = restArgs.includes('--skip-scripts')
+const skipScripts = options['skip-scripts']
 
 if (targetVersion == null || targetVersion === '') {
   throw new Error('packageVersion arg is required. Second positional argument')

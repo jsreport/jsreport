@@ -1,9 +1,10 @@
 const path = require('path')
 const fs = require('fs')
 const spawnSync = require('child_process').spawnSync
+const { parseArgs } = require('util')
 const { getPackagesInWorkspace } = require('./shared/extensionsOrder')
 
-const args = process.argv.slice(2)
+const { positionals: args } = parseArgs({ allowPositionals: true })
 
 const tempDir = path.join(process.cwd(), 'scripts/temp')
 
