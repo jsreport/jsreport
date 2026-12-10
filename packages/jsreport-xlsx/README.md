@@ -7,6 +7,12 @@ See the docs https://jsreport.net/learn/xlsx
 
 ## Changelog
 
+### 4.9.0
+- update deps to fix audit
+- use proxy.writeTempFileSync api to fix security issues
+- add conditionals support, `{{#if ...}}`, `{{#unless ...}}` can now be used to render conditional content
+- fix out of order rows generation
+
 ### 4.8.2
 - update moment to fix audit
 

@@ -1,6 +1,6 @@
 {
   "name": "@jsreport/jsreport-reports",
-  "version": "4.3.0",
+  "version": "4.3.1",
   "description": "jsreport extension adding support for storing rendering outputs for later use",
   "keywords": [
     "jsreport"
@@ -33,12 +33,12 @@
   },
   "devDependencies": {
     "@jsreport/jsreport-authentication": "4.3.5",
-    "@jsreport/jsreport-authorization": "4.2.0",
-    "@jsreport/jsreport-core": "4.11.3",
+    "@jsreport/jsreport-authorization": "4.2.1",
+    "@jsreport/jsreport-core": "4.12.0",
     "@jsreport/jsreport-data": "4.2.0",
-    "@jsreport/jsreport-express": "4.3.6",
+    "@jsreport/jsreport-express": "4.3.7",
     "@jsreport/jsreport-handlebars": "4.1.2",
-    "@jsreport/jsreport-scripts": "4.3.0",
+    "@jsreport/jsreport-scripts": "4.3.1",
     "@jsreport/studio-dev": "4.1.1",
     "mocha": "11.7.5",
     "should": "13.2.3",

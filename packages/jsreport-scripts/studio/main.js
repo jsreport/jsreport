@@ -116,11 +116,10 @@ class NewScriptModal extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     });
   }
   render() {
-    const {
-      selectedScope,
-      error,
-      processing
-    } = this.state;
+    const _this$state = this.state,
+      selectedScope = _this$state.selectedScope,
+      error = _this$state.error,
+      processing = _this$state.processing;
     const currentScopeValue = selectedScope;
     const currentScopeOption = _scopeOptions__WEBPACK_IMPORTED_MODULE_1__["default"].find(opt => opt.value === currentScopeValue);
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", null, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
@@ -183,10 +182,9 @@ __webpack_require__.r(__webpack_exports__);
 
 class ScriptEditor extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
   render() {
-    const {
-      entity,
-      onUpdate
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onUpdate = _this$props.onUpdate;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(jsreport_studio__WEBPACK_IMPORTED_MODULE_1__.TextEditor, {
       name: entity._id,
       mode: "javascript",
@@ -247,11 +245,10 @@ class TemplateScriptProperties extends react__WEBPACK_IMPORTED_MODULE_1__.Compon
     return 'scripts: ' + TemplateScriptProperties.getSelectedScripts(entity, entities).map(s => s.name).join(', ');
   }
   removeInvalidScriptReferences() {
-    const {
-      entity,
-      entities,
-      onChange
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      entities = _this$props.entities,
+      onChange = _this$props.onChange;
     if (!entity.scripts) {
       return;
     }
@@ -264,10 +261,9 @@ class TemplateScriptProperties extends react__WEBPACK_IMPORTED_MODULE_1__.Compon
     }
   }
   render() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props2 = this.props,
+      entity = _this$props2.entity,
+      onChange = _this$props2.onChange;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_1___default().createElement("div", {
       className: "properties-section"
     }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_1___default().createElement("div", {
@@ -339,10 +335,9 @@ class ScriptProperties extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     this.removeOldIsGlobalProperty();
   }
   removeOldIsGlobalProperty() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onChange = _this$props.onChange;
     if (entity.isGlobal === true) {
       onChange({
         _id: entity._id,
@@ -358,10 +353,9 @@ class ScriptProperties extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     }
   }
   render() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props2 = this.props,
+      entity = _this$props2.entity,
+      onChange = _this$props2.onChange;
     const currentScopeValue = entity.scope != null ? entity.scope : 'template';
     const currentScopeOption = _scopeOptions__WEBPACK_IMPORTED_MODULE_1__["default"].find(opt => opt.value === currentScopeValue);
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {

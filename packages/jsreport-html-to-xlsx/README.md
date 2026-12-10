@@ -7,6 +7,11 @@ See https://jsreport.net/learn/html-to-xlsx
 
 ## Changelog
 
+### 4.4.5
+- fix puppeteer default of shell headless mode
+- update deps to fix audit
+- use proxy.writeTempFileSync api to fix security issues
+
 ### 4.4.4
 - update @jsreport/html-to-xlsx, @jsreport/office to fix audit
 - ensure kill of Chrome browsers when a worker closes

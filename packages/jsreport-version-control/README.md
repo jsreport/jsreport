@@ -9,6 +9,9 @@ See https://jsreport.net/learn/version-control
 
 ## Changelog
 
+### 4.2.5
+- update deps to fix audit
+
 ### 4.2.4
 - fix regression for applying patches of updated documents
 

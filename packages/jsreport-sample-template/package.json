@@ -1,6 +1,6 @@
 {
   "name": "@jsreport/jsreport-sample-template",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "description": "jsreport extension which creates a sample template at the first run",
   "keywords": [
     "jsreport"
@@ -31,16 +31,16 @@
     "lodash.omit": "4.18.0"
   },
   "devDependencies": {
-    "@jsreport/jsreport-assets": "4.3.4",
-    "@jsreport/jsreport-chrome-pdf": "4.5.0",
-    "@jsreport/jsreport-core": "4.11.3",
+    "@jsreport/jsreport-assets": "4.3.5",
+    "@jsreport/jsreport-chrome-pdf": "4.5.2",
+    "@jsreport/jsreport-core": "4.12.0",
     "@jsreport/jsreport-data": "4.2.0",
-    "@jsreport/jsreport-fs-store": "4.2.2",
+    "@jsreport/jsreport-fs-store": "4.2.3",
     "@jsreport/jsreport-handlebars": "4.1.2",
-    "@jsreport/jsreport-html-to-xlsx": "4.4.4",
-    "@jsreport/jsreport-pdf-utils": "4.5.7",
-    "@jsreport/jsreport-scripts": "4.3.0",
-    "@jsreport/jsreport-xlsx": "4.8.2",
+    "@jsreport/jsreport-html-to-xlsx": "4.4.5",
+    "@jsreport/jsreport-pdf-utils": "4.6.0",
+    "@jsreport/jsreport-scripts": "4.3.1",
+    "@jsreport/jsreport-xlsx": "4.9.0",
     "@jsreport/studio-dev": "4.1.1",
     "handlebars": "4.7.10",
     "mocha": "11.7.5",

@@ -7,6 +7,9 @@ See https://jsreport.net/learn/reports
 
 ## Changelog
 
+### 4.3.1
+- update deps to fix audit
+
 ### 4.3.0
 - reports now get proper `reportTimeout` not counting the time the worker takes to to be ready
 

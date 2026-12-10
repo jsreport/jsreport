@@ -29,15 +29,11 @@ class CreateSamplesModal extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     };
   }
   close() {
-    const {
-      close
-    } = this.props;
+    const close = this.props.close;
     close();
   }
   async createSamples(shouldIgnore) {
-    const {
-      close
-    } = this.props;
+    const close = this.props.close;
     const ignore = shouldIgnore === true;
     this.setState({
       creating: true
@@ -60,9 +56,7 @@ class CreateSamplesModal extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     }
   }
   render() {
-    const {
-      creating
-    } = this.state;
+    const creating = this.state.creating;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", null, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("h1", null, "Create samples"), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("p", null, "Would you like that we create some default examples for you?"), /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", null, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
       className: "button-bar"
     }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("button", {

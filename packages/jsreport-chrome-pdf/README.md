@@ -29,6 +29,10 @@ chrome-image
 
 ## Changelog
 
+### 4.5.2
+- fix puppeteer default of shell headless mode
+- recycle chrome browser on ProtocolError
+
 ### 4.5.1
 -  isolate pooled chromes with a new browser context
 

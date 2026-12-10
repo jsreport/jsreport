@@ -15,6 +15,10 @@ jsreport.exe start
 
 ## Changelog
 
+### 4.2.0
+
+- upgrade to `@yao-pkg/pkg` to be able to compile with newer versions of node.js
+
 ### 4.1.0
 
 - add support for generating both arm64 and x64 from machine with macos arm64

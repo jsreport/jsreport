@@ -7,6 +7,9 @@ See http://jsreport.net/learn/public-templates
 
 ## Changelog
 
+### 4.1.4
+- validate access_token should not be empty
+
 ### 4.1.3
 - update deps to fix audit
 

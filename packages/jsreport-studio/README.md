@@ -18,6 +18,10 @@ The documentation can be found [here](https://jsreport.net/learn/extending-studi
 
 ## Changelog
 
+### 4.5.0
+- fix entity reveal in large expanded folders
+- better support for browsers without pdf view feature
+
 ### 4.4.7
 - fix browser error when loading studio (babel helper `helpers/slicedToArray` being undefined)
 

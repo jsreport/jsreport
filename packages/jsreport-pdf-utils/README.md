@@ -7,6 +7,11 @@ See https://jsreport.net/learn/pdf-utils
 
 ## Changelog
 
+### 4.6.0
+- update deps to fix audit
+- support async values for pdfCreatePagesGroup, pdfAddPageItem helpers
+- make signing/merging succeed on more valid PDFs (extend xref streams parsing implementation)
+
 ### 4.5.7
 - preserve PDF/A-3 compliance when adding attachments
 

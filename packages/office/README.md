@@ -5,6 +5,11 @@ Some helpers for officed based jsreport recipes
 
 ## Changelog
 
+### 4.4.0
+- update deps to fix audit
+- add a way to delete element for contentMananger api to support conditionals in xlsx
+- add `placement` support for contentMananger api to fix issues with out of order rows in xlsx
+
 ### 4.3.1
 - update axios to fix audit
 

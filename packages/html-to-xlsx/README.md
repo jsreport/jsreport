@@ -130,6 +130,9 @@ main()
 
 ## Changelog
 
+### 1.2.5
+- update @jsreport/exceljs to prepare for future audit fix
+
 ### 1.2.4
 - update moment to fix audit
 

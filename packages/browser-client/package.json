@@ -1,6 +1,6 @@
 {
   "name": "@jsreport/browser-client",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "jsreport browser client standalone distribution",
   "keywords": [
     "jsreport"
@@ -31,9 +31,9 @@
   },
   "devDependencies": {
     "@jsreport/jsreport-authentication": "4.3.5",
-    "@jsreport/jsreport-chrome-pdf": "4.5.0",
-    "@jsreport/jsreport-core": "4.11.3",
-    "@jsreport/jsreport-express": "4.3.6",
+    "@jsreport/jsreport-chrome-pdf": "4.5.2",
+    "@jsreport/jsreport-core": "4.12.0",
+    "@jsreport/jsreport-express": "4.3.7",
     "@rollup/plugin-commonjs": "21.0.0",
     "@rollup/plugin-node-resolve": "13.0.5",
     "file-saver": "2.0.5",

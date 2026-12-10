@@ -13,6 +13,9 @@
 
 ## Changelog
 
+### 4.1.4
+- update deps to fix audit
+
 ### 4.1.3
 - update axios to fix audit
 

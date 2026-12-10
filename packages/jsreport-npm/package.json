@@ -1,6 +1,6 @@
 {
   "name": "@jsreport/jsreport-npm",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "jsreport extension allowing to install modules from npm during runtime",
   "keywords": [
     "jsreport",
@@ -27,7 +27,7 @@
     "enhanced-resolve": "5.8.3"
   },
   "devDependencies": {
-    "@jsreport/jsreport-core": "4.11.3",
+    "@jsreport/jsreport-core": "4.12.0",
     "@jsreport/jsreport-handlebars": "4.1.2",
     "mocha": "11.7.5",
     "moment": "2.31.0",

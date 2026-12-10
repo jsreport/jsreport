@@ -7,6 +7,10 @@ See http://jsreport.net/learn/import-export
 
 ## Changelog
 
+### 4.1.6
+- update deps to fix audit
+- update yauzl to fix node 26 compatibility
+
 ### 4.1.5
 - update multer to fix audit
 

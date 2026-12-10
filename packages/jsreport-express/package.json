@@ -1,6 +1,6 @@
 {
   "name": "@jsreport/jsreport-express",
-  "version": "4.3.6",
+  "version": "4.3.7",
   "description": "jsreport extension adding API",
   "keywords": [
     "jsreport"
@@ -39,9 +39,9 @@
     "yauzl": "3.4.0"
   },
   "devDependencies": {
-    "@jsreport/jsreport-core": "4.11.3",
+    "@jsreport/jsreport-core": "4.12.0",
     "@jsreport/jsreport-jsrender": "4.1.0",
-    "@jsreport/jsreport-scripts": "4.3.0",
+    "@jsreport/jsreport-scripts": "4.3.1",
     "@jsreport/studio-dev": "4.1.1",
     "axios": "1.22.0",
     "cross-env": "7.0.3",

@@ -350,6 +350,12 @@ jsreport.documentStore.collection('templates')
 
 ## Changelog
 
+### 4.12.0
+- support require(ESM) modules in sandbox, however when `isolateModules: true` we can not longer guarantee isolation for the ESM because node limitations
+- fix prototype pollution from parsing request
+- throw error when copyFileToTempFile receives source file from outside temp directory to improve security
+- ensure we replace workers that crash while idle in the pool
+
 ### 4.11.3
 - update ajv to fix audit
 - throw error when temp file helpers try to work with files outside temp directory

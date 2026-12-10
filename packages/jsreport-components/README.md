@@ -7,6 +7,9 @@ See https://jsreport.net/learn/components
 
 ## Changelog
 
+### 4.1.2
+- update deps to fix audit
+
 ### 4.1.1
 - validate the insert/update of `.engine` component property
 

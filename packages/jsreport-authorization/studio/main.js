@@ -27,10 +27,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
 /* harmony export */ });
-/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(1);
-/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(react__WEBPACK_IMPORTED_MODULE_0__);
-/* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(0);
-/* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(jsreport_studio__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var _babel_runtime_helpers_slicedToArray__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(5);
+/* harmony import */ var _babel_runtime_helpers_slicedToArray__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_babel_runtime_helpers_slicedToArray__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(1);
+/* harmony import */ var react__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(react__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(0);
+/* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__webpack_require__.n(jsreport_studio__WEBPACK_IMPORTED_MODULE_2__);
+
 
 
 const NewUsersGroupModal = props => {
@@ -38,14 +41,20 @@ const NewUsersGroupModal = props => {
   const onNewEntity = props.options.onNewEntity;
   const activateNewTab = props.options.activateNewTab;
   const defaults = props.options.defaults || {};
-  const [groupNameError, setGroupNameError] = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)(false);
-  const [apiError, setApiError] = (0,react__WEBPACK_IMPORTED_MODULE_0__.useState)(null);
-  const groupNameRef = (0,react__WEBPACK_IMPORTED_MODULE_0__.useRef)();
-  const validateGroupName = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(() => {
+  const _useState = (0,react__WEBPACK_IMPORTED_MODULE_1__.useState)(false),
+    _useState2 = _babel_runtime_helpers_slicedToArray__WEBPACK_IMPORTED_MODULE_0___default()(_useState, 2),
+    groupNameError = _useState2[0],
+    setGroupNameError = _useState2[1];
+  const _useState3 = (0,react__WEBPACK_IMPORTED_MODULE_1__.useState)(null),
+    _useState4 = _babel_runtime_helpers_slicedToArray__WEBPACK_IMPORTED_MODULE_0___default()(_useState3, 2),
+    apiError = _useState4[0],
+    setApiError = _useState4[1];
+  const groupNameRef = (0,react__WEBPACK_IMPORTED_MODULE_1__.useRef)();
+  const validateGroupName = (0,react__WEBPACK_IMPORTED_MODULE_1__.useCallback)(() => {
     setGroupNameError(groupNameRef.current.value === '');
     setApiError(null);
   }, []);
-  const createGroup = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(async () => {
+  const createGroup = (0,react__WEBPACK_IMPORTED_MODULE_1__.useCallback)(async () => {
     let entity = {};
     if (defaults != null) {
       entity = Object.assign(entity, defaults);
@@ -56,12 +65,12 @@ const NewUsersGroupModal = props => {
     entity.name = groupNameRef.current.value;
     entity.users = entity.users || [];
     try {
-      const response = await jsreport_studio__WEBPACK_IMPORTED_MODULE_1___default().api.post('/odata/usersGroups', {
+      const response = await jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().api.post('/odata/usersGroups', {
         data: entity
       });
       response.__entitySet = 'usersGroups';
-      jsreport_studio__WEBPACK_IMPORTED_MODULE_1___default().addExistingEntity(response);
-      jsreport_studio__WEBPACK_IMPORTED_MODULE_1___default().openTab(response, activateNewTab);
+      jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().addExistingEntity(response);
+      jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().openTab(response, activateNewTab);
       if (onNewEntity) {
         onNewEntity(response);
       }
@@ -70,12 +79,12 @@ const NewUsersGroupModal = props => {
       setApiError(e.message);
     }
   }, [defaults, activateNewTab, onNewEntity, close]);
-  const handleKeyPress = (0,react__WEBPACK_IMPORTED_MODULE_0__.useCallback)(e => {
+  const handleKeyPress = (0,react__WEBPACK_IMPORTED_MODULE_1__.useCallback)(e => {
     if (e.key === 'Enter') {
       createGroup();
     }
   }, [createGroup]);
-  (0,react__WEBPACK_IMPORTED_MODULE_0__.useEffect)(() => {
+  (0,react__WEBPACK_IMPORTED_MODULE_1__.useEffect)(() => {
     setTimeout(() => groupNameRef.current.focus(), 0);
   }, []);
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
@@ -110,6 +119,12 @@ const NewUsersGroupModal = props => {
 
 /***/ }),
 /* 5 */
+/***/ ((module) => {
+
+module.exports = Studio.runtime['helpers/slicedToArray'];
+
+/***/ }),
+/* 6 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -120,9 +135,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(jsreport_studio__WEBPACK_IMPORTED_MODULE_0__);
 
 const UsersGroupEditor = props => {
-  const {
-    entity
-  } = props;
+  const entity = props.entity;
   let content = null;
   if ((jsreport_studio__WEBPACK_IMPORTED_MODULE_0___default().authentication).user.isSuperAdmin) {
     content = /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Admin Management"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
@@ -146,7 +159,7 @@ const UsersGroupEditor = props => {
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (UsersGroupEditor);
 
 /***/ }),
-/* 6 */
+/* 7 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -165,11 +178,9 @@ __webpack_require__.r(__webpack_exports__);
 const EntityRefSelect = (jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().EntityRefSelect);
 const sharedComponents = (jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().sharedComponents);
 const UsersGroupProperties = props => {
-  const {
-    entity,
-    entities,
-    onChange
-  } = props;
+  const entity = props.entity,
+    entities = props.entities,
+    onChange = props.onChange;
   const removeInvalidUserReferences = (0,react__WEBPACK_IMPORTED_MODULE_1__.useCallback)(function removeInvalidUserReferences() {
     if (!entity.users) {
       return;
@@ -226,7 +237,7 @@ UsersGroupProperties.title = (entity, entities) => {
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (UsersGroupProperties);
 
 /***/ }),
-/* 7 */
+/* 8 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -257,10 +268,9 @@ class PermissionProperties extends react__WEBPACK_IMPORTED_MODULE_1__.Component 
     this.removeInvalidUsersGroupReferences();
   }
   removeInvalidUserReferences() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onChange = _this$props.onChange;
     if (Array.isArray(entity.readPermissions) && entity.readPermissions.length > 0) {
       const updatedReadPermissions = entity.readPermissions.map(_id => {
         const currentEntity = jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().getEntityById(_id, false);
@@ -287,10 +297,9 @@ class PermissionProperties extends react__WEBPACK_IMPORTED_MODULE_1__.Component 
     }
   }
   removeInvalidUsersGroupReferences() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props2 = this.props,
+      entity = _this$props2.entity,
+      onChange = _this$props2.onChange;
     if (Array.isArray(entity.readPermissionsGroup) && entity.readPermissionsGroup.length > 0) {
       const updatedReadPermissionsGroup = entity.readPermissionsGroup.map(_id => {
         const currentEntity = jsreport_studio__WEBPACK_IMPORTED_MODULE_2___default().getEntityById(_id, false);
@@ -317,10 +326,9 @@ class PermissionProperties extends react__WEBPACK_IMPORTED_MODULE_1__.Component 
     }
   }
   render() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props3 = this.props,
+      entity = _this$props3.entity,
+      onChange = _this$props3.onChange;
     if (entity.__entitySet === 'users' || entity.__entitySet === 'usersGroups') {
       return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_1___default().createElement("div", null);
     }
@@ -521,9 +529,9 @@ var __webpack_exports__ = {};
 (() => {
 __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _NewUsersGroupModal__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(4);
-/* harmony import */ var _UsersGroupEditor__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(5);
-/* harmony import */ var _UsersGroupProperties__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(6);
-/* harmony import */ var _PermissionProperties__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(7);
+/* harmony import */ var _UsersGroupEditor__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(6);
+/* harmony import */ var _UsersGroupProperties__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(7);
+/* harmony import */ var _PermissionProperties__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(8);
 /* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(0);
 /* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_4___default = /*#__PURE__*/__webpack_require__.n(jsreport_studio__WEBPACK_IMPORTED_MODULE_4__);
 

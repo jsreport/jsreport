@@ -14,10 +14,9 @@ __webpack_require__.r(__webpack_exports__);
 
 class Properties extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
   render() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onChange = _this$props.onChange;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {
       className: "properties-section"
     }, /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {

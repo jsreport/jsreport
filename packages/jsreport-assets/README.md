@@ -8,6 +8,9 @@ See https://jsreport.net/learn/assets
 
 ## Changelog
 
+### 4.3.5
+- update @jsreport/office
+
 ### 4.3.4
 - update @jsreport/office to fix audit
 

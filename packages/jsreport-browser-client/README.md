@@ -123,6 +123,9 @@ The last example shows how to use the [jsreport borwser client](http://jsreport.
 
 ## Changelog
 
+### 4.2.1
+- fix puppeteer default of shell headless mode
+
 ### 4.2.0
 - minimum node.js version is now `22.18.0`
 
