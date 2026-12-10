@@ -1,4 +1,3 @@
-const jsdiff = require('diff')
 const gdiff = new (require('diff-match-patch'))()
 
 function formatPatch (diff) {
@@ -134,5 +133,4 @@ function createPatch (name, older, newer, context) {
   })
 }
 
-module.exports.applyPatch = (prev, patch) => jsdiff.applyPatch(prev, patch)
 module.exports.createPatch = createPatch

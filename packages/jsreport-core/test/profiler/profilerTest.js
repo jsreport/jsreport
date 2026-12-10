@@ -1,6 +1,6 @@
 const should = require('should')
 const jsreport = require('../../')
-const { applyPatch } = require('../../lib/worker/render/diff')
+const { applyPatch } = require('diff')
 
 describe('profiler', () => {
   let reporter
