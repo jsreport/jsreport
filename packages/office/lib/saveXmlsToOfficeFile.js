@@ -1,5 +1,5 @@
 const fs = require('fs')
-const archiver = require('archiver')
+const { ZipArchive } = require('archiver')
 
 module.exports = async function saveXmlsToOfficeFile ({ outputPath, files }) {
   const pathsInZip = new Set()
@@ -15,7 +15,7 @@ module.exports = async function saveXmlsToOfficeFile ({ outputPath, files }) {
   }
 
   await new Promise((resolve, reject) => {
-    const archive = archiver('zip')
+    const archive = new ZipArchive()
     const output = fs.createWriteStream(outputPath)
 
     output.on('close', () => {

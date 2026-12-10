@@ -2,7 +2,7 @@ const {StringDecoder} = require('string_decoder');
 const {Readable, Transform} = require('stream');
 const {DOMParser} = require('@xmldom/xmldom');
 const fs = require('fs');
-const Archiver = require('archiver');
+const {ZipArchive} = require('archiver');
 const unzip = require('unzipper');
 
 const tmp = require('tmp');
@@ -67,7 +67,7 @@ class WorkbookWriter {
       this.templateZip = unzip.Parse();
     }
 
-    this.zip = Archiver('zip', this.zipOptions);
+    this.zip = new ZipArchive(this.zipOptions);
     if (options.stream) {
       this.stream = options.stream;
     } else if (options.filename) {

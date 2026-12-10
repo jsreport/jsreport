@@ -77,7 +77,7 @@
   },
   "dependencies": {
     "@xmldom/xmldom": "0.8.15",
-    "archiver": "7.0.1",
+    "archiver": "8.0.0",
     "dayjs": "1.11.23",
     "fast-csv": "4.3.6",
     "jszip": "3.10.1",

@@ -2,7 +2,7 @@ const path = require('path')
 const fs = require('fs')
 const fsAsync = require('fs/promises')
 const childProcess = require('child_process')
-const archiver = require('archiver')
+const { ZipArchive, TarArchive } = require('archiver')
 
 const packageManager = 'yarn'
 
@@ -85,9 +85,9 @@ async function run () {
     let archive
 
     if (compressionTarget === 'zip') {
-      archive = archiver('zip')
+      archive = new ZipArchive()
     } else {
-      archive = archiver('tar', {
+      archive = new TarArchive({
         gzip: true,
         gzipOptions: {
           level: 1

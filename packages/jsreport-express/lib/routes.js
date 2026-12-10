@@ -5,7 +5,7 @@ const { FormData } = require('@jsreport/multipart')
 const handleError = require('./handleError')
 const odata = require('./odata')
 const EventEmitter = require('events')
-const archiver = require('archiver')
+const { ZipArchive } = require('archiver')
 const { unzipFiles, parseMultipart } = require('./helpers')
 const oneMonth = 31 * 86400000
 const Multer = require('multer')
@@ -247,7 +247,7 @@ module.exports = (app, reporter, exposedOptions) => {
 
       const blobContentBuf = await reporter.blobStorage.read(profile.blobName)
 
-      const archive = archiver('zip')
+      const archive = new ZipArchive()
       archive.append(JSON.stringify(profile, null, 2), { name: 'profile.json' })
       archive.append(blobContentBuf, { name: 'events.log' })
       archive.append(JSON.stringify({

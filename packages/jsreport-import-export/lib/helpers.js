@@ -1,6 +1,6 @@
 const toArray = require('stream-to-array')
 const yauzl = require('yauzl')
-const archiver = require('archiver')
+const { ZipArchive } = require('archiver')
 
 module.exports.unzipEntities = (zipFilePath) => {
   let zipFile
@@ -103,7 +103,7 @@ module.exports.unzipEntities = (zipFilePath) => {
 }
 
 module.exports.zipEntities = (entities, metadata) => {
-  const archive = archiver('zip')
+  const archive = new ZipArchive()
 
   archive.append(JSON.stringify(metadata), { name: 'metadata.json' })
 

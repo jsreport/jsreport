@@ -29,7 +29,7 @@
     "zfolder": "1.1.2"
   },
   "devDependencies": {
-    "archiver": "7.0.1",
+    "archiver": "8.0.0",
     "cross-env": "7.0.3",
     "standard": "16.0.4"
   },
