@@ -35,10 +35,8 @@
     "@jsreport/node-signpdf": "1.4.3",
     "@jsreport/pdfjs": "1.9.4",
     "cheerio": "1.0.0-rc.12",
-    "lodash.omit": "4.18.0",
     "nanoid": "3.3.18",
-    "node-forge": "1.4.0",
-    "parse-color": "1.0.0"
+    "node-forge": "1.4.0"
   },
   "devDependencies": {
     "@jsreport/jsreport-assets": "4.3.4",
@@ -54,7 +52,6 @@
     "mocha": "11.7.5",
     "pdfjs-dist": "2.16.105",
     "puppeteer": "25.16.0",
-    "rimraf": "2.6.3",
     "should": "13.2.3",
     "standard": "16.0.4"
   },

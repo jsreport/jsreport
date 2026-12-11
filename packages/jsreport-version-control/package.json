@@ -49,7 +49,6 @@
     "@jsreport/studio-dev": "4.1.1",
     "mocha": "11.7.5",
     "puppeteer": "25.16.0",
-    "rimraf": "2.6.3",
     "should": "13.2.3",
     "standard": "16.0.4",
     "supertest": "3.4.2"

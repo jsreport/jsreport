@@ -6,8 +6,7 @@ const path = require('path')
 const shortid = require('shortid')
 const fs = require('fs')
 const pkg = require('@yao-pkg/pkg')
-const rimraf = require('rimraf')
-const rimrafAsync = util.promisify(rimraf)
+const { rimraf } = require('rimraf')
 const readFileAsync = util.promisify(fs.readFile)
 const writeFileAsync = util.promisify(fs.writeFile)
 const statAsync = util.promisify(fs.stat)
@@ -479,7 +478,7 @@ module.exports = async (options) => {
     return Promise.all([
       unlinkAsync(path.join(process.cwd(), 'jsreportStartup.js')).catch(() => {}),
       unlinkAsync(path.join(process.cwd(), 'jsreportPkgConfig.json')).catch(() => {}),
-      rimrafAsync(path.join(process.cwd(), 'exe-temp-resources')).catch(() => {})
+      rimraf(path.join(process.cwd(), 'exe-temp-resources')).catch(() => {})
     ])
   }
 }
