@@ -28,9 +28,9 @@ RUN apt-get update && \
     # this condition is useful when the registry contain different latest versions
     # per architecture, if the versions match then just use the same version number on both paths
     if [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
-    apt-get -o Acquire::Retries=5 install -y chromium=156.0.8078.47-1xtradeb1.2404.1 chromium-common=156.0.8078.47-1xtradeb1.2404.1; \
+    apt-get -o Acquire::Retries=5 install -y chromium=156.0.8078.149-1xtradeb1.2404.1 chromium-common=156.0.8078.149-1xtradeb1.2404.1; \
     elif [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
-    apt-get -o Acquire::Retries=5 install -y chromium=156.0.8078.47-1xtradeb1.2404.1 chromium-common=156.0.8078.47-1xtradeb1.2404.1; \
+    apt-get -o Acquire::Retries=5 install -y chromium=156.0.8078.149-1xtradeb1.2404.1 chromium-common=156.0.8078.149-1xtradeb1.2404.1; \
     fi && \
     test -x /usr/bin/chromium && \
     /usr/bin/chromium --version && \
