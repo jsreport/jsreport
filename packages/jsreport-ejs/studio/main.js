@@ -84,10 +84,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var jsreport_studio__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(jsreport_studio__WEBPACK_IMPORTED_MODULE_0__);
 
 jsreport_studio__WEBPACK_IMPORTED_MODULE_0___default().textEditorInitializeListeners.push(_ref => {
-  let {
-    monaco,
-    theme
-  } = _ref;
+  let monaco = _ref.monaco,
+    theme = _ref.theme;
   registerEJSLanguage(monaco);
   updateThemeRule(theme, 'delimiter.ejs', 'aa0d91');
 });

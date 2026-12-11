@@ -27,9 +27,7 @@ class HtmlToTextProperties extends react__WEBPACK_IMPORTED_MODULE_0__.Component 
     }
   }
   applyDefaultsToEntity(props) {
-    const {
-      entity
-    } = props;
+    const entity = props.entity;
     let entityNeedsDefault = false;
     if (entity.__isNew || entity.htmlToText == null || entity.htmlToText.decodeEntities == null || entity.htmlToText.uppercaseHeadings == null || entity.htmlToText.returnDomByDefault == null) {
       entityNeedsDefault = true;
@@ -49,10 +47,8 @@ class HtmlToTextProperties extends react__WEBPACK_IMPORTED_MODULE_0__.Component 
     }
   }
   changeHtmlToText(props, change) {
-    const {
-      entity,
-      onChange
-    } = props;
+    const entity = props.entity,
+      onChange = props.onChange;
     const htmlToText = entity.htmlToText || {};
     onChange({
       ...entity,
@@ -63,9 +59,7 @@ class HtmlToTextProperties extends react__WEBPACK_IMPORTED_MODULE_0__.Component 
     });
   }
   render() {
-    const {
-      entity
-    } = this.props;
+    const entity = this.props.entity;
     const recipeProps = entity.htmlToText || {};
     const changeHtmlToText = this.changeHtmlToText;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement("div", {

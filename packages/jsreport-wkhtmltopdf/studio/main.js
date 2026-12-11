@@ -29,12 +29,11 @@ __webpack_require__.r(__webpack_exports__);
 
 class WKEditor extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
   render() {
-    const {
-      entity,
-      onUpdate,
-      headerOrFooter,
-      tab
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onUpdate = _this$props.onUpdate,
+      headerOrFooter = _this$props.headerOrFooter,
+      tab = _this$props.tab;
     const editorName = `${entity._id}_${tab.docProp.replace(/\./g, '_')}`;
     return /*#__PURE__*/react__WEBPACK_IMPORTED_MODULE_0___default().createElement(jsreport_studio__WEBPACK_IMPORTED_MODULE_1__.TextEditor, {
       name: editorName,
@@ -72,10 +71,9 @@ class Properties extends react__WEBPACK_IMPORTED_MODULE_0__.Component {
     });
   }
   render() {
-    const {
-      entity,
-      onChange
-    } = this.props;
+    const _this$props = this.props,
+      entity = _this$props.entity,
+      onChange = _this$props.onChange;
     const wkhtmltopdf = entity.wkhtmltopdf || {};
     const changeWK = change => onChange(Object.assign({}, entity, {
       wkhtmltopdf: Object.assign({}, entity.wkhtmltopdf, change)
