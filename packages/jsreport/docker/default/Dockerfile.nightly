@@ -46,6 +46,7 @@ RUN apk update --no-cache && \
     harfbuzz@edge \
     harfbuzz-subset@edge \
     ttf-freefont@edge \
+    tini \
     # just for now as we npm install from git
     libcurl@edge \
     git@edge \
@@ -98,4 +99,5 @@ USER jsreport:jsreport
 ENV chrome_launchOptions_executablePath=/usr/lib/chromium/chrome
 ENV chrome_launchOptions_internalInitialArgs=--no-sandbox,--disable-dev-shm-usage,--disable-gpu
 
+ENTRYPOINT ["/sbin/tini", "-s", "--", "/usr/local/bin/docker-entrypoint.sh"]
 CMD ["bash", "run.sh"]
