@@ -35,7 +35,8 @@ module.exports = async (reporter, definition, req, res) => {
   const { docxFilePath } = await processDocx(reporter, {
     docxTemplateContent: templateAsset.content,
     options: {
-      imageFetchParallelLimit: definition.options.imageFetchParallelLimit
+      imageFetchParallelLimit: definition.options.imageFetchParallelLimit,
+      blockHelperTagMaxLength: definition.options.blockHelperTagMaxLength
     },
     outputPath
   }, req)

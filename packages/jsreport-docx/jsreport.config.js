@@ -11,6 +11,11 @@ module.exports = {
         type: 'number',
         default: 5,
         description: 'specifies the number of images that can be processed at the same time'
+      },
+      blockHelperTagMaxLength: {
+        type: 'number',
+        default: 500,
+        description: 'specifies the max length of a block helper call ({{#...}}, {{else ...}}, {{/...}}) that is detected to remove the paragraph containing only that call'
       }
     }
   }),

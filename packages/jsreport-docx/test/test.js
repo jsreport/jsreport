@@ -260,6 +260,66 @@ describe('docx', () => {
     doc.getBody().should.containEql('More than 2 users')
   })
 
+  it('condition with block helper call longer than blockHelperTagMaxLength should not hang (true)', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'condition-long-block-helper-call.docx'))
+          }
+        },
+        helpers: `
+          function eq (a, b) {
+            return a === b
+          }
+
+          function or (...args) {
+            return args.slice(0, -1).some(Boolean)
+          }
+        `
+      },
+      data: {
+        value: 'value-24'
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+    const doc = await extractor.extract(result.content)
+    doc.getBody().should.containEql('Long condition is true')
+  })
+
+  it('condition with block helper call longer than blockHelperTagMaxLength should not hang (false)', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'condition-long-block-helper-call.docx'))
+          }
+        },
+        helpers: `
+          function eq (a, b) {
+            return a === b
+          }
+
+          function or (...args) {
+            return args.slice(0, -1).some(Boolean)
+          }
+        `
+      },
+      data: {
+        value: 'other'
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+    const doc = await extractor.extract(result.content)
+    doc.getBody().should.not.containEql('Long condition is true')
+  })
+
   it('work normally with NUL character (should remove it)', async () => {
     const result = await reporter.render({
       template: {
@@ -2004,5 +2064,69 @@ describe('docx with extensions.docx.previewInWordOnline === false', () => {
     })
 
     result.content.toString().should.not.containEql('iframe')
+  })
+})
+
+describe('docx with extensions.docx.blockHelperTagMaxLength', () => {
+  let reporter
+
+  // the opening block helper call in condition-long-block-helper-call.docx has 526 characters
+  // between "{{#" and "}}"
+  const render = async (blockHelperTagMaxLength) => {
+    reporter = jsreport()
+      .use(require('../')({ blockHelperTagMaxLength }))
+      .use(require('@jsreport/jsreport-handlebars')())
+      .use(require('@jsreport/jsreport-assets')())
+
+    await reporter.init()
+
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'condition-long-block-helper-call.docx'))
+          }
+        },
+        helpers: `
+          function eq (a, b) {
+            return a === b
+          }
+
+          function or (...args) {
+            return args.slice(0, -1).some(Boolean)
+          }
+        `
+      },
+      data: {
+        value: 'value-24'
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+
+    return {
+      text: (await extractor.extract(result.content)).getBody(),
+      paragraphEls: nodeListToArray(doc.getElementsByTagName('w:p'))
+    }
+  }
+
+  afterEach(() => reporter && reporter.close())
+
+  it('should remove paragraph with block helper call that fits the limit', async () => {
+    const { text, paragraphEls } = await render(526)
+
+    text.should.containEql('Long condition is true')
+    should(paragraphEls.length).be.eql(1)
+  })
+
+  it('should keep paragraph with block helper call longer than the limit', async () => {
+    const { text, paragraphEls } = await render(525)
+
+    text.should.containEql('Long condition is true')
+    should(paragraphEls.length).be.eql(2)
   })
 })

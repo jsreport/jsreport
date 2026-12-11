@@ -2,17 +2,17 @@
 // excel splits strings like {{#each people}} into multiple xml nodes
 // here we concat values from these splitted node and put it to one node
 // so handlebars can correctly run
-module.exports = (files) => {
+module.exports = (files, blockHelperTagMaxLength = 500) => {
   for (const f of files.filter(f => f.path.endsWith('.xml'))) {
     const doc = f.doc
     const generalTextElements = doc.getElementsByTagName('w:t')
     const drawingTextElements = doc.getElementsByTagName('a:t')
-    concatTextNodes(doc, generalTextElements)
-    concatTextNodes(doc, drawingTextElements)
+    concatTextNodes(doc, generalTextElements, blockHelperTagMaxLength)
+    concatTextNodes(doc, drawingTextElements, blockHelperTagMaxLength)
   }
 }
 
-function concatTextNodes (doc, elements) {
+function concatTextNodes (doc, elements, blockHelperTagMaxLength) {
   const toRemove = []
   const lastIndex = elements.length - 1
   let startIndex = -1
@@ -119,9 +119,9 @@ function concatTextNodes (doc, elements) {
       let remainingText = tNodeToEvaluate.textContent
 
       const blockCases = [
-        ['{{#', () => /^{{#[^{}]{0,500}}}/],
-        ['{{else', () => /^{{else ?[^{}]{0,500}}}/],
-        ['{{/', () => /^{{\/[^{}]{0,500}}}/]
+        ['{{#', () => new RegExp(`^{{#[^{}]{0,${blockHelperTagMaxLength}}}}`)],
+        ['{{else', () => new RegExp(`^{{else ?[^{}]{0,${blockHelperTagMaxLength}}}}`)],
+        ['{{/', () => new RegExp(`^{{\\/[^{}]{0,${blockHelperTagMaxLength}}}}`)]
       ]
 
       const blockCasesStart = blockCases.map((b) => b[0])
@@ -130,6 +130,8 @@ function concatTextNodes (doc, elements) {
       // (like the end of a block helper and the start of another one)
       // example: {{/if}}{{#if ...}}
       do {
+        const previousText = remainingText
+
         // detect if the text node only contain a block helper call
         // if yes then we mark this node to later remove it if its parent paragraph turns
         // to be empty
@@ -139,6 +141,12 @@ function concatTextNodes (doc, elements) {
             remainingText = remainingText.replace(blockRegexp, '')
             break
           }
+        }
+
+        // the block helper call was not matched (for example it is longer than blockHelperTagMaxLength),
+        // stop here to not loop forever, the node is just not marked for removal
+        if (remainingText === previousText) {
+          break
         }
       } while (blockCasesStart.find((blockStart) => remainingText.startsWith(blockStart)) != null)
 
