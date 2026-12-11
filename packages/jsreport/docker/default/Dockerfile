@@ -1,11 +1,11 @@
-FROM node:22.23.4-alpine3.23
+FROM node:22.24.0-alpine3.25
 EXPOSE 5488
 USER root
 ARG TARGETPLATFORM
 ARG UID=2500
 ARG GID=2500
 
-ENV GOSU_VERSION=1.19
+ENV GOSU_VERSION=1.20
 RUN set -eux; \
     \
     apk add --no-cache --virtual .gosu-deps \
@@ -45,6 +45,7 @@ RUN if [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
     echo "Installing Chromium $CHROMIUM_TO_INSTALL_VERSION version.." && \
     echo @edge https://dl-cdn.alpinelinux.org/alpine/edge/community >> /etc/apk/repositories && \
     echo @edge https://dl-cdn.alpinelinux.org/alpine/edge/main >> /etc/apk/repositories && \
+    apk upgrade --no-cache && \
     apk add --no-cache \
     libstdc++@edge \
     chromium@edge=$CHROMIUM_TO_INSTALL_VERSION \
@@ -74,6 +75,10 @@ RUN chmod g+s /jsreport
 
 VOLUME ["/jsreport"]
 
+# update the npm that ships with node (in /usr/local), this needs to run
+# before NPM_CONFIG_PREFIX is set, otherwise the new npm goes to that prefix instead
+RUN npm install -g npm
+
 ENV NPM_CONFIG_PREFIX=/home/jsreport/.npm-global
 ENV PATH=$PATH:/home/jsreport/.npm-global/bin
 
@@ -81,7 +86,6 @@ WORKDIR /app
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 
-RUN npm install -g npm
 # ====== COMMENT THIS WHEN CHECKING trivy audit ======
 RUN npm i -g @jsreport/jsreport-cli
 RUN jsreport init
