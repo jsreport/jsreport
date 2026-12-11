@@ -47,7 +47,7 @@
     "listener-collection": "2.1.0",
     "lodash.omit": "4.18.0",
     "nconf": "0.12.0",
-    "puppeteer": "25.16.0"
+    "puppeteer": "25.19.0"
   },
   "devDependencies": {
     "@jsreport/jsreport-docker-workers": "4.0.6",

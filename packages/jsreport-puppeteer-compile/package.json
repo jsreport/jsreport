@@ -29,7 +29,7 @@
     "@jsreport/jsreport-chrome-pdf": "4.5.2",
     "@jsreport/jsreport-core": "4.12.0",
     "mocha": "11.7.5",
-    "puppeteer": "25.16.0",
+    "puppeteer": "25.19.0",
     "should": "13.2.3",
     "standard": "16.0.4"
   },
