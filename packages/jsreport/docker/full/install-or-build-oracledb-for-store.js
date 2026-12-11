@@ -1,31 +1,36 @@
-const args = process.argv.slice(2)
 const fs = require('fs')
+const { parseArgs } = require('util')
 const spawnSync = require('child_process').spawnSync
 
-const argv = {}
+const storePackageName = '@jsreport/jsreport-oracle-store'
 
-for (const arg of args) {
-  if (arg.startsWith('--target=')) {
-    const [, value] = arg.split('=')
-    argv.target = value
-  } else if (arg.startsWith('--storeVersion=')) {
-    const [, value] = arg.split('=')
-    argv.storeVersion = value
+const { values: argv } = parseArgs({
+  options: {
+    target: { type: 'string' },
+    storeVersion: { type: 'string' },
+    // the store is already part of the workspace (Dockerfile.local),
+    // so we skip its npm install and read the oracledb version from its package.json
+    localStore: { type: 'boolean', default: false }
   }
-}
+})
 
-if (!argv.target || argv.target === '') {
+if (!argv.target) {
   throw new Error('target is required')
 }
 
-if (!argv.storeVersion || argv.storeVersion === '') {
-  throw new Error('target is required')
+if (argv.localStore && argv.storeVersion) {
+  throw new Error('storeVersion can not be used together with localStore')
+}
+
+if (!argv.localStore && !argv.storeVersion) {
+  throw new Error('storeVersion is required when not using localStore')
 }
 
 let npmInstallWithError = false
 
-const storeFullPackage = `@jsreport/jsreport-oracle-store@${argv.storeVersion}`
-if (process.env.NIGHTLY_BUILD == null) {
+const storeFullPackage = `${storePackageName}@${argv.storeVersion}`
+
+if (!argv.localStore && process.env.NIGHTLY_BUILD == null) {
   const installArgs = ['npm', 'install', storeFullPackage, '--save', '--save-exact']
 
   console.log(`running ${installArgs.join(' ')}\n`)
@@ -71,15 +76,7 @@ if (!oracledbDepInstalled || npmInstallWithError) {
     process.exit(1)
   } else {
     // for the arm64 we try to build the oracledb dep from source
-    let oracledbVersion = getOracledbVersionFrom(storeFullPackage, 'dependencies')
-
-    if (oracledbVersion == null) {
-      oracledbVersion = getOracledbVersionFrom(storeFullPackage, 'optionalDependencies')
-    }
-
-    if (oracledbVersion == null) {
-      throw new Error(`Can not find oracledb version in the ${storeFullPackage} package`)
-    }
+    const oracledbVersion = argv.localStore ? getOracledbVersionFromLocalStore() : getOracledbVersionFromRegistry()
 
     console.log(`building oracledb@${oracledbVersion} from source\n`)
 
@@ -108,6 +105,32 @@ if (!oracledbDepInstalled || npmInstallWithError) {
       console.log('\noracledb manual build finished correctly..')
     }
   }
+}
+
+function getOracledbVersionFromLocalStore () {
+  const storePackageJsonPath = require.resolve(`${storePackageName}/package.json`, { paths: [process.cwd()] })
+  const storePackageJson = JSON.parse(fs.readFileSync(storePackageJsonPath, 'utf8'))
+  const oracledbVersion = storePackageJson.dependencies?.oracledb ?? storePackageJson.optionalDependencies?.oracledb
+
+  if (oracledbVersion == null) {
+    throw new Error(`Can not find oracledb version in the local ${storePackageName} package at ${storePackageJsonPath}`)
+  }
+
+  return oracledbVersion
+}
+
+function getOracledbVersionFromRegistry () {
+  let oracledbVersion = getOracledbVersionFrom(storeFullPackage, 'dependencies')
+
+  if (oracledbVersion == null) {
+    oracledbVersion = getOracledbVersionFrom(storeFullPackage, 'optionalDependencies')
+  }
+
+  if (oracledbVersion == null) {
+    throw new Error(`Can not find oracledb version in the ${storeFullPackage} package`)
+  }
+
+  return oracledbVersion
 }
 
 function getOracledbVersionFrom (pkg, from) {

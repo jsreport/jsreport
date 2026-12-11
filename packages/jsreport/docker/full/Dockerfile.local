@@ -76,7 +76,13 @@ RUN json-merger -p package.json ./build/workspaces-changes.json -o package.json
 
 RUN yarn install --production
 
-RUN yarn add --production --ignore-optional --ignore-workspace-root-check cheerio-page-eval@1.4.0
+RUN yarn add --production --ignore-workspace-root-check cheerio-page-eval@1.4.0
+
+COPY ./packages/jsreport/docker/full/install-or-build-oracledb-for-store.js install-or-build-oracledb-for-store.js
+COPY ./packages/jsreport/docker/full/build-oracledb-src.sh build-oracledb-src.sh
+# the oracle store is already in the workspace packages, so we skip its npm install
+# and only build the oracledb dep from source when it is missing (no pre-built binary for arm64)
+RUN node install-or-build-oracledb-for-store.js --target=$TARGETPLATFORM --localStore
 
 # this copy of jsreport.config.json is only needed on Dockerfile.local, because it is missing
 COPY ./packages/jsreport/docker/default/jsreport.config.json jsreport.config.json
