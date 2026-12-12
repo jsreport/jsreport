@@ -7,6 +7,8 @@
 
 > npm install @jsreport/jsreport-mongodb-store
 
+The extension requires MongoDB server `4.4` or newer.
+
 Then alter jsreport configuration with:
 
 ```js
@@ -47,6 +49,9 @@ You can also pass connection uri like this
 ```
 
 ## Changelog
+
+### 4.3.0
+- update `mongodb` client to v7, minimum supported MongoDB server version is now `4.4`
 
 ### 4.2.1
 - allow updates to _id field

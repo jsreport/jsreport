@@ -88,7 +88,7 @@ RUN npm install --save --save-exact @jsreport/jsreport-ejs@4.1.1 \
     @jsreport/jsreport-docxtemplater@4.2.5 \
     @jsreport/jsreport-mssql-store@4.2.3 \
     @jsreport/jsreport-postgres-store@4.3.3 \
-    @jsreport/jsreport-mongodb-store@4.2.1 \
+    @jsreport/jsreport-mongodb-store@4.3.0 \
     @jsreport/jsreport-office-password@4.2.0 \
     @jsreport/jsreport-html-to-text@4.3.1 \
     @jsreport/jsreport-html-embedded-in-docx@4.2.5 \

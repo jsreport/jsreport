@@ -47,6 +47,10 @@ module.exports = async function (config, logger) {
     Object.assign(options, config.connectOptions)
   }
 
+  // legacy no-op options often found in older configs, the mongodb driver v7 throws on them
+  delete options.useNewUrlParser
+  delete options.useUnifiedTopology
+
   try {
     const db = await MongoClient.connect(connectionString, options)
     logger.info('Connection successful')
