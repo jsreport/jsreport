@@ -19,7 +19,7 @@ const html = require('./html')
 const child = require('./child')
 
 module.exports = (files, sharedData) => {
-  concatTags(files)
+  concatTags(files, sharedData.options('blockHelperTagMaxLength'))
 
   const sectionsDetails = sections(files, sharedData)
 
