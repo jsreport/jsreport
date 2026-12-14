@@ -1,4 +1,5 @@
-require('should')
+const should = require('should')
+const os = require('os')
 const fs = require('fs')
 const path = require('path')
 const Reporter = require('@jsreport/jsreport-core')
@@ -342,6 +343,151 @@ describe('npm with disabled trustUserCode but enabled npm.allowedModules[]', fun
         `
       }
     })
+  })
+})
+
+describe('npm with disabled trustUserCode and custom npm.allowedModules[]', function () {
+  let reporter
+  let markerPath
+  let secretPath
+  const secretToken = 'jsreport-npm-secret-token'
+
+  beforeEach(async () => {
+    markerPath = path.join(os.tmpdir(), `jsreport-npm-marker-${Date.now()}`)
+    secretPath = path.join(os.tmpdir(), `jsreport-npm-secret-${Date.now()}.json`)
+    fs.writeFileSync(secretPath, JSON.stringify({ secret: secretToken }))
+    // the worker inherits the env, the test payload references the marker path through it
+    // so the payload does not need to contain "/"
+    process.env.JSREPORT_NPM_TEST_MARKER = markerPath
+
+    reporter = Reporter({
+      rootDirectory: process.cwd(),
+      trustUserCode: false,
+      workers: {
+        numberOfWorkers: 1
+      }
+    })
+      .use(require('@jsreport/jsreport-handlebars')())
+      .use(require('../')({
+        allowedModules: ['moment']
+      }))
+
+    await reporter.init()
+  })
+
+  afterEach(async () => {
+    delete process.env.JSREPORT_NPM_TEST_MARKER
+    fs.rmSync(markerPath, { force: true })
+    fs.rmSync(secretPath, { force: true })
+    await reporter.close()
+  })
+
+  it('jsreport.npm.require should not run shell commands passed in the module version', async () => {
+    let renderError
+
+    let command = ';touch $JSREPORT_NPM_TEST_MARKER;'
+
+    if (process.platform === 'win32') {
+      command = ' & type nul > "%JSREPORT_NPM_TEST_MARKER%"'
+    }
+
+    try {
+      await reporter.render({
+        template: {
+          content: '',
+          engine: 'handlebars',
+          recipe: 'html',
+          helpers: `
+            const jsreport = require('jsreport-proxy')
+            await jsreport.npm.require('moment@2.29.1${command}')
+          `
+        }
+      })
+    } catch (e) {
+      renderError = e
+    }
+
+    fs.existsSync(markerPath).should.be.false('the shell command in the module version was executed')
+    should(renderError).be.ok()
+    renderError.message.should.match(/is not valid, use an exact version/)
+  })
+
+  it('jsreport.npm.require should not install other package through npm alias in the module version', async () => {
+    await reporter.render({
+      template: {
+        content: '',
+        engine: 'handlebars',
+        recipe: 'html',
+        helpers: `
+          const jsreport = require('jsreport-proxy')
+          await jsreport.npm.require('moment@npm:is-number')
+        `
+      }
+    }).should.be.rejectedWith(/is not valid, use an exact version/)
+
+    fs.existsSync(path.join(reporter.options.tempDirectory, 'npm', 'modules', 'moment@npm:is-number')).should.be.false()
+  })
+
+  it('jsreport.npm.require should not load files outside of the installed module', async () => {
+    const modulePath = path.join(reporter.options.tempDirectory, 'npm', 'modules', 'moment@2.29.1', 'node_modules', 'moment')
+    const pathOutsideModule = path.relative(modulePath, secretPath).split(path.sep).join('/')
+
+    let res
+    let renderError
+
+    try {
+      res = await reporter.render({
+        template: {
+          content: '{{test}}',
+          engine: 'handlebars',
+          recipe: 'html',
+          helpers: `
+            const jsreport = require('jsreport-proxy')
+            const loaded = await jsreport.npm.require('moment@2.29.1/${pathOutsideModule}')
+
+            function test () {
+              return JSON.stringify(loaded)
+            }
+          `
+        }
+      })
+    } catch (e) {
+      renderError = e
+    }
+
+    if (res) {
+      res.content.toString().should.not.containEql(secretToken)
+    }
+
+    should(renderError).be.ok()
+    renderError.message.should.match(/can not contain "\.\." segments/)
+  })
+
+  it('jsreport.npm.module should not read files outside of the installed module', async () => {
+    const modulePath = path.join(reporter.options.tempDirectory, 'npm', 'modules', 'moment@2.29.1', 'node_modules', 'moment')
+    const pathOutsideModule = path.relative(modulePath, secretPath).split(path.sep).join('/')
+
+    let res
+    let renderError
+
+    try {
+      res = await reporter.render({
+        template: {
+          content: `{{{npmModule "moment@2.29.1/${pathOutsideModule}"}}}`,
+          engine: 'handlebars',
+          recipe: 'html'
+        }
+      })
+    } catch (e) {
+      renderError = e
+    }
+
+    if (res) {
+      res.content.toString().should.not.containEql(secretToken)
+    }
+
+    should(renderError).be.ok()
+    renderError.message.should.match(/can not contain "\.\." segments/)
   })
 })
 

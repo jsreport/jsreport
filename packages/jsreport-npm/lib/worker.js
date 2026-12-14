@@ -1,11 +1,17 @@
 const Module = require('module')
 const path = require('path')
 const util = require('util')
-const exec = util.promisify(require('child_process').exec)
+const execFile = util.promisify(require('child_process').execFile)
 const fs = require('fs').promises
 const lockFile = require('lockfile')
 const callLock = util.promisify(lockFile.lock)
 const callUnlock = util.promisify(lockFile.unlock)
+
+// npm package name, optionally scoped, the legacy names with upper case letters are also accepted
+const MODULE_NAME_REGEXP = /^(@[a-zA-Z0-9-~][a-zA-Z0-9-._~]*\/)?[a-zA-Z0-9-~][a-zA-Z0-9-._~]*$/
+// exact version, caret/tilde range, x-range or dist-tag. it intentionally rejects spaces, shell
+// characters and ":", the last one to avoid npm aliases, urls, git and file specs (moment@npm:other-package)
+const MODULE_VERSION_REGEXP = /^[~^]?[a-zA-Z0-9][a-zA-Z0-9.+-]*$/
 
 function exists (p) {
   return fs.access(p).then(() => true).catch(() => false)
@@ -38,6 +44,19 @@ module.exports = async (reporter, definition) => {
     } else {
       moduleVersion = moduleSpec.substring(moduleSpec.lastIndexOf('@') + 1)
     }
+
+    if (!MODULE_NAME_REGEXP.test(moduleName)) {
+      throw reporter.createError(`require of npm module ${moduleSpec} was rejected. The module name "${moduleName}" is not valid`, { status: 400 })
+    }
+
+    if (!MODULE_VERSION_REGEXP.test(moduleVersion)) {
+      throw reporter.createError(`require of npm module ${moduleSpec} was rejected. The module version "${moduleVersion}" is not valid, use an exact version, a ^ or ~ range or a dist-tag`, { status: 400 })
+    }
+
+    if (pathInModule != null && pathInModule.split(/[\\/]/).some((segment) => segment === '..')) {
+      throw reporter.createError(`require of npm module ${moduleSpec} was rejected. The path in the module can not contain ".." segments`, { status: 400 })
+    }
+
     const moduleNameAndVersion = moduleName + '@' + moduleVersion
     const prefix = path.join(rootPrefix, 'modules', moduleNameAndVersion.replace(/\//g, '-'))
     const modulePath = path.join(prefix, 'node_modules', moduleName)
@@ -87,11 +106,9 @@ module.exports = async (reporter, definition) => {
             }, req)
 
             reporter.logger.debug(`npm install started ${moduleNameAndVersion}`, req)
-            const { stdout, stderr } = await exec(`npm i --prefix=${prefix} ${moduleNameAndVersion}`, {
-              env: {
-                ...process.env,
-                npm_config_cache: path.join(rootPrefix, 'cache')
-              }
+            const { stdout, stderr } = await runNpmInstall(prefix, moduleNameAndVersion, {
+              ...process.env,
+              npm_config_cache: path.join(rootPrefix, 'cache')
             })
             reporter.logger.debug(`npm install finished ${moduleNameAndVersion}; npm output: ${stdout} ${stderr}`, req)
             reporter.profiler.emit({
@@ -101,7 +118,11 @@ module.exports = async (reporter, definition) => {
             }, req)
           }
 
-          return sandboxRequire(resolveInstalledModule({ prefix, moduleName, pathInModule, modulePath }))
+          const resolvedPath = resolveInstalledModule({ prefix, moduleName, pathInModule, modulePath })
+
+          await assertInsideModule(modulePath, resolvedPath, moduleSpec)
+
+          return sandboxRequire(resolvedPath)
         } finally {
           await releaseLock(l)
         }
@@ -131,12 +152,29 @@ module.exports = async (reporter, definition) => {
           })
         })
 
+        await assertInsideModule(modulePath, filePath, moduleSpec)
+
         const buf = await fs.readFile(filePath)
 
         return buf.toString()
       }
     }
   })
+
+  async function assertInsideModule (modulePath, filePath, moduleSpec) {
+    // comparing real paths because the resolved path can be already a real path (node resolution)
+    // while the temp directory can include symlinks (for example /var -> /private/var on macOS)
+    const realModulePath = await fs.realpath(modulePath).catch(() => path.resolve(modulePath))
+    const realFilePath = await fs.realpath(filePath).catch(() => path.resolve(filePath))
+
+    const relativePath = path.relative(realModulePath, realFilePath)
+    // the file path can be also the module directory itself (relativePath === '')
+    const isInsideModule = relativePath === '' || (relativePath !== '..' && !relativePath.startsWith('..' + path.sep) && !path.isAbsolute(relativePath))
+
+    if (!isInsideModule) {
+      throw reporter.createError(`require of npm module ${moduleSpec} was rejected. The resolved file is outside of the module directory`, { status: 400 })
+    }
+  }
 
   async function acquireLock () {
     try {
@@ -161,6 +199,19 @@ module.exports = async (reporter, definition) => {
     clearTimeout(l.clearRefreshIntervalTimeout)
     await callUnlock(path.join(rootPrefix, 'npm.lock'))
   }
+}
+
+function runNpmInstall (prefix, moduleNameAndVersion, env) {
+  const args = ['install', `--prefix=${prefix}`, moduleNameAndVersion]
+
+  if (process.platform === 'win32') {
+    // npm is a .cmd file on windows and node refuses to run .cmd files without a shell,
+    // so the arguments are quoted. module name and version are validated before
+    // and can not contain quotes or shell characters
+    return execFile('npm.cmd', args.map((arg) => `"${arg}"`), { env, shell: true, windowsHide: true })
+  }
+
+  return execFile('npm', args, { env })
 }
 
 function resolveInstalledModule ({ prefix, moduleName, pathInModule, modulePath }) {
