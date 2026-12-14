@@ -1,5 +1,8 @@
 const should = require('should')
+const { Readable, Writable } = require('stream')
+const { pipeline } = require('stream/promises')
 const parseMultipartStream = require('../parseMultipartStream')
+const FormData = require('../formDataStream')
 
 describe('parseMultipartStream', () => {
   it('parse one entry with one chunk in complete state', async () => {
@@ -417,6 +420,36 @@ describe('parseMultipartStream', () => {
     }
 
     should(fromStreamParts.join('')).be.eql(reportContentParts.join(''))
+  })
+
+  it('parse big stream entry produced by FormData and consumed slowly', async () => {
+    const form = new FormData()
+    const report = Buffer.alloc(1024 * 1024, 'x')
+
+    form.append('log content', JSON.stringify({ message: 'start' }), { contentType: 'application/json' })
+    form.append('report', Readable.from(report), { contentLength: report.length })
+    form.end()
+
+    const chunks = []
+
+    // slow consumer so the form still has buffered data when it ends
+    await pipeline(form, new Writable({
+      write (chunk, enc, cb) {
+        chunks.push(chunk)
+        setImmediate(cb)
+      }
+    }))
+
+    const files = []
+
+    await parseMultipartStream({
+      contentType: form.getDefaultContentType(),
+      stream: Readable.toWeb(Readable.from([Buffer.concat(chunks)]))
+    }, (fileInfo) => files.push(fileInfo))
+
+    should(files.length).be.eql(2)
+    should(files[1].name).be.eql('report')
+    should(files[1].rawData.length).be.eql(report.length)
   })
 })
 

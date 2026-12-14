@@ -24,8 +24,6 @@ class MultiStream extends Readable {
   constructor (streams, opts) {
     super(opts)
 
-    this.destroyed = false
-
     this._drained = false
     this._forwarding = false
     this._current = null
@@ -70,10 +68,8 @@ class MultiStream extends Readable {
     this._forwarding = false
   }
 
-  destroy (err) {
-    if (this.destroyed) return
-    this.destroyed = true
-
+  // the node.js destroy takes care of the destroyed state and emitting error and close events
+  _destroy (err, cb) {
     if (this._current && this._current.destroy) this._current.destroy()
     if (typeof this._queue !== 'function') {
       this._queue.forEach(stream => {
@@ -81,8 +77,7 @@ class MultiStream extends Readable {
       })
     }
 
-    if (err) this.emit('error', err)
-    this.emit('close')
+    cb(err)
   }
 
   _next () {
@@ -119,8 +114,8 @@ class MultiStream extends Readable {
 
   _gotNextStream (stream) {
     if (!stream && this._autoEnd === true) {
+      // the stream is destroyed automatically (autoDestroy) after the end is emitted
       this.push(null)
-      this.destroy()
       return
     }
 

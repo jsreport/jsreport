@@ -102,9 +102,10 @@ class FormData extends MultiStream {
     // if a flush was queued, cancel it, because we want the bellow flush to be the last
     clearImmediate(this._nextFlushTimerRef)
 
+    // the stream is destroyed automatically (autoDestroy) after the end is emitted,
+    // calling destroy right after push(null) would prevent the end in newer node when data are still buffered
     this._flushQueue(() => {
       this.push(null)
-      this.destroy()
     })
   }
 
