@@ -10,9 +10,9 @@ jobs:
     runs-on: windows-2025
 
     steps:
-      - uses: actions/checkout@v2    
+      - uses: actions/checkout@v7    
 
-      - uses: mr-smithers-excellent/docker-build-push@v5
+      - uses: mr-smithers-excellent/docker-build-push@v7
         name: Build & push Docker image
         with:
           image: jsreport/jsreport
