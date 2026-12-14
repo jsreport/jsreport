@@ -31,6 +31,28 @@ describe('render', () => {
     }
   })
 
+  it('should reject invalid res.meta.fileExtension', async () => {
+    reporter.tests.afterRenderListeners.add('test', (req, res) => {
+      res.meta.fileExtension = 'txt;echo $HOME'
+    })
+
+    return reporter.render({
+      template: { content: 'Hey', engine: 'none', recipe: 'html' }
+    }).should.be.rejectedWith(/Invalid file extension .* in response meta/)
+  })
+
+  it('should accept res.meta.fileExtension with letters, numbers, ".", "-" and "_"', async () => {
+    reporter.tests.afterRenderListeners.add('test', (req, res) => {
+      res.meta.fileExtension = 'my_ext-1.gz'
+    })
+
+    const res = await reporter.render({
+      template: { content: 'Hey', engine: 'none', recipe: 'html' }
+    })
+
+    res.meta.fileExtension.should.be.eql('my_ext-1.gz')
+  })
+
   it('should initialize data', async () => {
     let context
     let data

@@ -9,7 +9,7 @@ module.exports = (reporter, requestId, obj) => {
   let cachedStream
 
   const response = {
-    meta: extend(true, {}, (obj || {}).meta),
+    meta: createMeta(reporter, (obj || {}).meta),
 
     /** back compatibility methods **/
     get content () {
@@ -91,6 +91,36 @@ module.exports = (reporter, requestId, obj) => {
   }
 
   return response
+}
+
+// the file extension is used by extensions to build file paths, blob names, headers and
+// commands, and it can be set by users, so we validate it here, in one place, for every write
+const FILE_EXTENSION_REGEXP = /^[a-zA-Z0-9._-]*$/
+
+function createMeta (reporter, initialMeta) {
+  const meta = {}
+  let fileExtension
+
+  Object.defineProperty(meta, 'fileExtension', {
+    enumerable: true,
+    // not configurable so the validation can not be removed or replaced
+    configurable: false,
+    get () {
+      return fileExtension
+    },
+    set (value) {
+      if (value != null && (typeof value !== 'string' || !FILE_EXTENSION_REGEXP.test(value))) {
+        throw reporter.createError(`Invalid file extension "${value}" in response meta, only letters, numbers, ".", "-" and "_" are allowed`, {
+          weak: true,
+          statusCode: 400
+        })
+      }
+
+      fileExtension = value
+    }
+  })
+
+  return Object.assign(meta, extend(true, {}, initialMeta))
 }
 
 class BufferOutput {

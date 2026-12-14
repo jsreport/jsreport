@@ -34,7 +34,11 @@ module.exports = function (reporter, definition) {
         return `${uuid}.${fileExtension}`
       })
 
-      const command = `${definition.options.command} -f ${format} ${pathToFile}`
+      // the command is a shell command defined in the config by the admin (it can include extra
+      // programs and arguments), so we keep running it through the shell. the parts we append are
+      // checked before: format against allowedFormats, file extension (part of the path) by
+      // core
+      const command = `${definition.options.command} -f ${format} "${pathToFile}"`
 
       reporter.logger.debug('Executing unoconv command ' + command, req)
 
