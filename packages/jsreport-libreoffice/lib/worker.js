@@ -1,8 +1,8 @@
 const path = require('path')
 const mime = require('mime')
 const util = require('util')
-const { spawn, exec } = require('child_process')
-const execAsync = util.promisify(exec)
+const { spawn, execFile } = require('child_process')
+const execFileAsync = util.promisify(execFile)
 const url = require('url')
 const fs = require('fs').promises
 
@@ -83,6 +83,16 @@ module.exports = function (reporter, definition) {
     libreOfficeOptions,
     source
   }, req) {
+    if (
+      libreOfficeOptions.format != null &&
+      (typeof libreOfficeOptions.format !== 'string' || !/^[a-zA-Z0-9]+$/.test(libreOfficeOptions.format))
+    ) {
+      throw reporter.createError(`LibreOffice format "${libreOfficeOptions.format}" is not valid, only letters and numbers are allowed`, {
+        weak: true,
+        statusCode: 400
+      })
+    }
+
     const profilerEvent = reporter.profiler.emit({
       type: 'operationStart',
       subtype: 'libreoffice',
@@ -103,7 +113,16 @@ module.exports = function (reporter, definition) {
       libreOfficeProfile = path.join(reporter.options.tempDirectory, 'libreoffice', `profile-${reporter.workerId}`)
       try {
         reporter.logger.debug('Creating libreoffice profile at ' + libreOfficeProfile, req)
-        await execAsync(`"${sofficePath}" --convert-to pdf ${reporter.options.tempDirectory} --headless -env:UserInstallation=${url.pathToFileURL(libreOfficeProfile)} --outdir ${reporter.options.tempDirectory}`)
+
+        await execFileAsync(sofficePath, [
+          '--convert-to',
+          'pdf',
+          reporter.options.tempDirectory,
+          '--headless',
+          `-env:UserInstallation=${url.pathToFileURL(libreOfficeProfile)}`,
+          '--outdir',
+          reporter.options.tempDirectory
+        ])
       } catch (e) {
         // the first render always fail because of missing profile for some reason
       }
@@ -112,6 +131,7 @@ module.exports = function (reporter, definition) {
     try {
       let outputFilename
       let pathToFile
+
       if (source.res) {
         pathToFile = (await source.res.output.writeToTempFile((uuid) => {
           outputFilename = uuid + '.' + libreOfficeOptions.format
@@ -120,7 +140,7 @@ module.exports = function (reporter, definition) {
       } else {
         pathToFile = (await reporter.writeTempFile((uuid) => {
           outputFilename = uuid + '.' + libreOfficeOptions.format
-          return `${uuid}.bin}`
+          return `${uuid}.bin`
         }, source.content)).pathToFile
       }
 
@@ -156,11 +176,16 @@ module.exports = function (reporter, definition) {
           stderr.push(data)
         })
 
-        childProcess.on('close', async (code) => {
+        childProcess.on('close', (code) => {
           if (!failed) {
             if (stderr.length) {
               return reject(new Error(Buffer.concat(stderr).toString('utf8')))
             }
+
+            if (code !== 0) {
+              return reject(new Error(`soffice exited with code ${code}. ${Buffer.concat(stdout).toString('utf8')}`))
+            }
+
             resolve()
           }
         })
@@ -186,8 +211,10 @@ module.exports = function (reporter, definition) {
           source.res.meta.fileExtension = libreOfficeOptions.format
           source.res.meta.contentType = mime.getType(libreOfficeOptions.format)
         } else {
+          const { content } = await reporter.readTempFile(outputFilename)
+
           return {
-            content: await fs.readFile(path.join(path.dirname(pathToFile), outputFilename)),
+            content,
             fileExtension: libreOfficeOptions.format
           }
         }
