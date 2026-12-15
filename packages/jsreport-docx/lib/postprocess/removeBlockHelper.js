@@ -2,6 +2,13 @@ const { DOMParser } = require('@xmldom/xmldom')
 const recursiveStringReplaceAsync = require('../recursiveStringReplaceAsync')
 const { nodeListToArray, serializeXml } = require('../utils')
 
+// the elements of the run that produce visible content
+const runContentNodeNames = [
+  'w:t', 'w:br', 'w:cr', 'w:tab', 'w:ptab', 'w:sym', 'w:noBreakHyphen', 'w:softHyphen',
+  'w:drawing', 'w:pict', 'w:object', 'mc:AlternateContent', 'w:fldChar', 'w:instrText',
+  'w:footnoteReference', 'w:endnoteReference', 'w:commentReference'
+]
+
 module.exports = async (files) => {
   const documentFile = files.find(f => f.path === 'word/document.xml')
 
@@ -63,9 +70,10 @@ function processParagraphBlockHelperContainer (paragraphEl) {
       continue
     }
 
-    // the run contains other content (like line break), only the text node is removed
+    // the run contains other content (like line break), only the text node is removed.
+    // markers like w:lastRenderedPageBreak are not content
     const hasOtherContent = nodeListToArray(rNode.childNodes).some((node) => (
-      node !== textNode && node.nodeType === 1 && node.nodeName !== 'w:rPr' &&
+      node !== textNode && runContentNodeNames.includes(node.nodeName) &&
       (node.nodeName !== 'w:t' || node.textContent !== '')
     ))
 
