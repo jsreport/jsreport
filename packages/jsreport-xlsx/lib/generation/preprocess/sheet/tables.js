@@ -139,21 +139,27 @@ function prepareTables (sheet, files) {
     getParts () {
       return tableParts
     },
-    // the table that the cell is part of ({ idx, ref, dynamicColumn }), the cell is part of the table when it is
-    // the start or end of one of its refs or when it is the cell of a dynamic column name. null when the cell
-    // is not part of any table
+    // the cells that are the start or end of the table refs, they need a definition in the sheet
+    // for the refs to be updated at runtime
+    getRefCells () {
+      return tableParts.flatMap((t) => Array.from(t.refsMeta.keys()).flatMap((refRange) => refRange.split(':')))
+    },
+    // the table that the cell is part of ({ idx, refs, dynamicColumn }), the cell is part of the table when it is
+    // the start or end of some of its refs or when it is the cell of a dynamic column name. null when the cell
+    // is not part of any table. the cell can be part of more refs (the table ref and its autoFilter ref share
+    // the start cell when the table has totals row), the main ref is always the first
     matchCell (cellRef) {
       return tableParts.reduce((acc, t, tIdx) => {
-        const rangeRef = Array.from(t.refsMeta.keys()).find((refRange) => refRange.split(':').some((ref) => ref === cellRef))
+        const rangeRefs = Array.from(t.refsMeta.keys()).filter((refRange) => refRange.split(':').some((ref) => ref === cellRef))
         const isPartOfDynamicColumnRef = t.dynamicColumnsMeta.has(cellRef)
 
-        if (rangeRef != null || isPartOfDynamicColumnRef) {
+        if (rangeRefs.length > 0 || isPartOfDynamicColumnRef) {
           const result = {
             idx: tIdx
           }
 
-          if (rangeRef != null) {
-            result.ref = rangeRef
+          if (rangeRefs.length > 0) {
+            result.refs = rangeRefs
           }
 
           if (isPartOfDynamicColumnRef) {

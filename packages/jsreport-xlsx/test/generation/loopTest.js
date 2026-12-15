@@ -15294,6 +15294,25 @@ describe('xlsx generation - loops', () => {
     should(table2ColumnEls[3].getAttribute('name')).be.eql('D')
   })
 
+  it('tables with totals row generated with loop', async () => {
+    const items = [{ name: 'Alexander', lastname: 'Smith', age: 32 }, { name: 'John', lastname: 'Doe', age: 29 }, { name: 'Jane', lastname: 'Montana', age: 23 }]
+    const items2 = [{ name: 'Boris', lastname: 'Matos', age: 30 }, { name: 'Jan', lastname: 'Blaha', age: 40 }]
+
+    // the autoFilter ref shares the start cell with the table ref, the last cell of the totals row is empty (not in the sheet)
+    const { documents: [table1Doc, table2Doc, sheetDoc] } = await render('tables-with-totals-row', {
+      items,
+      items2
+    }, { files: ['xl/tables/table1.xml', 'xl/tables/table2.xml', 'xl/worksheets/sheet1.xml'] })
+
+    should(table1Doc.documentElement.getAttribute('ref')).be.eql('C2:E6')
+    should(table1Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C2:E5')
+    should(table2Doc.documentElement.getAttribute('ref')).be.eql('C9:E12')
+    should(table2Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C9:E11')
+    should(sheetDoc.getElementsByTagName('tableParts')[0].getAttribute('count')).be.eql('2')
+    // the empty cell is only used for the table ref, it should not be rendered
+    should(Array.from(sheetDoc.getElementsByTagName('c')).some((el) => el.getAttribute('r') === 'E6')).be.false()
+  })
+
   // #endregion tables
 
   // #region complex cases
