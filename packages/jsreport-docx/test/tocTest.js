@@ -221,6 +221,63 @@ describe('docx TOC', () => {
     parts[8].should.be.eql('chapter3')
   })
 
+  it('should update TOC with empty heading paragraph', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'toc-empty-heading.docx'))
+          }
+        }
+      },
+      data: {
+        chapters: [{
+          chapter: 'chapter1'
+        }, {
+          chapter: 'chapter2'
+        }]
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+    const text = (await extractor.extract(result.content)).getBody()
+    const parts = text.split('\n').filter((t) => t)
+
+    parts[1].should.be.eql('chapter1\t1')
+    parts[2].should.be.eql('chapter2\t1')
+  })
+
+  it('should update TOC with drawing in heading', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'toc-heading-with-drawing.docx'))
+          }
+        }
+      },
+      data: {
+        chapters: [{
+          chapter: 'chapter1'
+        }, {
+          chapter: 'chapter2'
+        }]
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+    const text = (await extractor.extract(result.content)).getBody()
+    const parts = text.split('\n').filter((t) => t)
+
+    // the offsets of the drawing are not part of the title
+    parts[1].should.be.eql('chapter1\t1')
+    parts[2].should.be.eql('chapter2\t1')
+  })
+
   it('should update TOC - nested', async () => {
     const result = await reporter.render({
       template: {

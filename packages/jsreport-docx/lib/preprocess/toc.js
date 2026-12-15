@@ -218,6 +218,11 @@ module.exports = (files) => {
       }
     } while (!evaluated)
 
+    // the heading without text is not part of the TOC
+    if (paragraphEl.getElementsByTagName('w:t').length === 0) {
+      return
+    }
+
     const clonedParagraphEl = paragraphEl.cloneNode(true)
     const textNodes = nodeListToArray(clonedParagraphEl.getElementsByTagName('w:t'))
     const firstTextNode = textNodes[0]
