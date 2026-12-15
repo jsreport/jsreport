@@ -42,7 +42,7 @@ module.exports = {
               memory: '420m',
               cpus: '0.5',
               logDriver: 'json-file',
-              sharedTempHostBindMountRootPath: '/tmp/docker-workers',
+              sharedTempHostBindMountRootPath: null,
               sharedTempRewriteRootPathTo: null
             },
             properties: {
@@ -78,7 +78,7 @@ module.exports = {
               cpus: { type: 'string', default: '0.5' },
               logDriver: { type: 'string', default: 'json-file' },
               logOpt: { type: 'object' },
-              sharedTempHostBindMountRootPath: { type: 'string', default: '/tmp/docker-workers' },
+              sharedTempHostBindMountRootPath: { type: ['string', 'null'], default: null },
               sharedTempRewriteRootPathTo: { type: ['string', 'null'], default: null }
             }
           },

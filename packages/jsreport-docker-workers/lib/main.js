@@ -5,8 +5,14 @@ const _sendToWorker = require('./sendToWorker')
 const createDockerManager = require('./dockerManager')
 const express = require('express')
 const fs = require('fs/promises')
+const path = require('path')
 
 module.exports = (reporter, definition) => {
+  // the worker output files are copied from the shared temp by core, which accepts only files inside tempAutoCleanupDirectory
+  if (!definition.options.container.sharedTempHostBindMountRootPath) {
+    definition.options.container.sharedTempHostBindMountRootPath = path.join(reporter.options.tempAutoCleanupDirectory, 'docker-workers')
+  }
+
   if (!definition.options.container.sharedTempRewriteRootPathTo) {
     definition.options.container.sharedTempRewriteRootPathTo = definition.options.container.sharedTempHostBindMountRootPath
   }
@@ -17,6 +23,12 @@ module.exports = (reporter, definition) => {
 
   if (definition.options.container.sharedTempRewriteRootPathTo.endsWith('/')) {
     definition.options.container.sharedTempRewriteRootPathTo = definition.options.container.sharedTempRewriteRootPathTo.slice(0, -1)
+  }
+
+  const relativeSharedTempPath = path.relative(reporter.options.tempAutoCleanupDirectory, path.resolve(definition.options.container.sharedTempRewriteRootPathTo))
+
+  if (relativeSharedTempPath === '' || relativeSharedTempPath.startsWith('..') || path.isAbsolute(relativeSharedTempPath)) {
+    throw new Error(`docker-workers container.sharedTempRewriteRootPathTo (or container.sharedTempHostBindMountRootPath when the first is not set) "${definition.options.container.sharedTempRewriteRootPathTo}" needs to be a subdirectory of the tempAutoCleanupDirectory "${reporter.options.tempAutoCleanupDirectory}"`)
   }
 
   reporter.documentStore.registerEntityType('ServerType', {
