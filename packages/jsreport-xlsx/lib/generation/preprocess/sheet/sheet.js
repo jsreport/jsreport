@@ -94,7 +94,7 @@ module.exports = ({ files, sharedData, addEndCallback }) => {
     }
 
     // for the cases where there are merge cells which its range points to cells that do not
-    // have a definition in the template, or formulas or table refs that reference cells that do not have
+    // have a definition in the template, formulas or table refs that reference cells that do not have
     // a definition in the template, we create those cells for the refs update logic to work properly.
     // the cells (and rows) created only for formulas or table refs are virtual, they run the logic of the helpers
     // but they do not produce output

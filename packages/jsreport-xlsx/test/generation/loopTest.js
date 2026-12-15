@@ -15140,6 +15140,53 @@ describe('xlsx generation - loops', () => {
     should(autoFilterRef).be.eql('C2:E5')
   })
 
+  it('table rows generated with loop and totals row', async () => {
+    const items = [{ name: 'Alexander', lastname: 'Smith', age: 32 }, { name: 'John', lastname: 'Doe', age: 29 }, { name: 'Jane', lastname: 'Montana', age: 23 }]
+    const items2 = [{ name: 'Boris', lastname: 'Matos', age: 30 }, { name: 'Jan', lastname: 'Blaha', age: 40 }]
+
+    // the autoFilter ref shares the start cell with the table ref, the last cell of the totals row is empty (not in the sheet)
+    const { documents: [table1Doc, table2Doc, sheetDoc] } = await render('tables-with-totals-row', {
+      items,
+      items2
+    }, { files: ['xl/tables/table1.xml', 'xl/tables/table2.xml', 'xl/worksheets/sheet1.xml'] })
+
+    should(table1Doc.documentElement.getAttribute('ref')).be.eql('C2:E6')
+    should(table1Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C2:E5')
+    should(table2Doc.documentElement.getAttribute('ref')).be.eql('C9:E12')
+    should(table2Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C9:E11')
+    should(sheetDoc.getElementsByTagName('tableParts')[0].getAttribute('count')).be.eql('2')
+    // the empty cell is only used for the table ref, it should not be rendered
+    should(Array.from(sheetDoc.getElementsByTagName('c')).some((el) => el.getAttribute('r') === 'E6')).be.false()
+  })
+
+  it('table rows generated with loop and dynamic totals row label', async () => {
+    const items = [{ name: 'Alexander', lastname: 'Smith', age: 32 }, { name: 'John', lastname: 'Doe', age: 29 }, { name: 'Jane', lastname: 'Montana', age: 23 }]
+
+    // the totals row has a static label (Total), a dynamic label ({{items.length}}) and a function (sum)
+    const { documents: [tableDoc, sheetDoc] } = await render('table-with-dynamic-totals-row-label', {
+      items
+    }, { files: ['xl/tables/table1.xml', 'xl/worksheets/sheet1.xml'] })
+
+    should(tableDoc.documentElement.getAttribute('ref')).be.eql('B2:D6')
+    should(tableDoc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('B2:D5')
+
+    const tableColumnEls = Array.from(tableDoc.getElementsByTagName('tableColumn'))
+
+    should(tableColumnEls[0].getAttribute('totalsRowLabel')).be.eql('Total')
+    // the label should match the rendered value of the cell, otherwise Excel repairs the table
+    should(tableColumnEls[1].getAttribute('totalsRowLabel')).be.eql('3')
+    should(tableColumnEls[2].getAttribute('totalsRowFunction')).be.eql('sum')
+
+    const cellEls = Array.from(sheetDoc.getElementsByTagName('c'))
+    const labelCellEl = cellEls.find((el) => el.getAttribute('r') === 'C6')
+    const functionCellEl = cellEls.find((el) => el.getAttribute('r') === 'D6')
+
+    // the value is a number but the cell of the label should be text
+    should(labelCellEl.getAttribute('t')).be.eql('inlineStr')
+    should(labelCellEl.textContent).be.eql('3')
+    should(functionCellEl.getElementsByTagName('f')[0].textContent).be.eql('SUBTOTAL(109,D3:D5)')
+  })
+
   it('table with dynamic column name', async () => {
     const items = [{
       name: 'Alexander',
@@ -15325,23 +15372,31 @@ describe('xlsx generation - loops', () => {
     should(table2ColumnEls[3].getAttribute('name')).be.eql('D')
   })
 
-  it('tables with totals row generated with loop', async () => {
-    const items = [{ name: 'Alexander', lastname: 'Smith', age: 32 }, { name: 'John', lastname: 'Doe', age: 29 }, { name: 'Jane', lastname: 'Montana', age: 23 }]
-    const items2 = [{ name: 'Boris', lastname: 'Matos', age: 30 }, { name: 'Jan', lastname: 'Blaha', age: 40 }]
+  it('tables generated with loop and totals row', async () => {
+    const items = [{ A: 'itemA1', B: 'itemB1', C: 'itemC1', D: 'itemD1' }, { A: 'itemA2', B: 'itemB2', C: 'itemC2', D: 'itemD2' }]
+    const items2 = [...items, { A: 'itemA3', B: 'itemB3', C: 'itemC3', D: 'itemD3' }]
 
-    // the autoFilter ref shares the start cell with the table ref, the last cell of the totals row is empty (not in the sheet)
-    const { documents: [table1Doc, table2Doc, sheetDoc] } = await render('tables-with-totals-row', {
-      items,
-      items2
+    // the table with totals row is inside a loop, each iteration generates a new table,
+    // the last cell of the totals row is empty (not in the sheet)
+    const { documents: [table1Doc, table2Doc, sheetDoc] } = await render('tables-from-loop-with-totals-row', {
+      data: [{ items }, { items: items2 }]
     }, { files: ['xl/tables/table1.xml', 'xl/tables/table2.xml', 'xl/worksheets/sheet1.xml'] })
 
-    should(table1Doc.documentElement.getAttribute('ref')).be.eql('C2:E6')
-    should(table1Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C2:E5')
-    should(table2Doc.documentElement.getAttribute('ref')).be.eql('C9:E12')
-    should(table2Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('C9:E11')
+    should(table1Doc.documentElement.getAttribute('name')).be.eql('Table1')
+    should(table1Doc.documentElement.getAttribute('ref')).be.eql('B5:E8')
+    should(table1Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('B5:E7')
+    should(table2Doc.documentElement.getAttribute('name')).be.eql('Table2')
+    should(table2Doc.documentElement.getAttribute('ref')).be.eql('B12:E16')
+    should(table2Doc.getElementsByTagName('autoFilter')[0].getAttribute('ref')).be.eql('B12:E15')
     should(sheetDoc.getElementsByTagName('tableParts')[0].getAttribute('count')).be.eql('2')
-    // the empty cell is only used for the table ref, it should not be rendered
-    should(Array.from(sheetDoc.getElementsByTagName('c')).some((el) => el.getAttribute('r') === 'E6')).be.false()
+
+    const cellRefs = Array.from(sheetDoc.getElementsByTagName('c')).map((el) => el.getAttribute('r'))
+
+    // the totals row of each table is rendered, the empty cell is only used for the table ref
+    should(cellRefs).containEql('B8')
+    should(cellRefs).containEql('B16')
+    should(cellRefs).not.containEql('E8')
+    should(cellRefs).not.containEql('E16')
   })
 
   // #endregion tables

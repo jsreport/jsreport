@@ -8,7 +8,7 @@ module.exports.addMissingCellDefinitions = addMissingCellDefinitions
 // a helper call for them.
 // - the start cells of merged cells are real cells (with the inherited style), Excel writes a cell
 //   for the cells of merged cells
-// - the cells referenced only by formulas or table refs (empty cell at the end of totals row) are virtual,
+// - the cells referenced only by formulas or table refs are virtual,
 //   it returns them (and the rows created only for them), the helpers run the logic for them
 //   (the sequence of refs continues) but they do not produce output
 function addMissingCellDefinitions (sheetDoc, sheetDataEl, mergeCellRefs, tableRefCells) {

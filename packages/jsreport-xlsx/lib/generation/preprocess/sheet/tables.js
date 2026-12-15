@@ -73,7 +73,8 @@ function prepareTables (sheet, files) {
         nameVariableName: 'newName',
         mainRefParts: null,
         refsMeta: new Map(),
-        dynamicColumnsMeta: new Map()
+        dynamicColumnsMeta: new Map(),
+        dynamicTotalsRowLabelsMeta: new Map()
       }
 
       for (const { el: targetRefSourceEl, origin } of targetRefSourceEls) {
@@ -130,6 +131,32 @@ function prepareTables (sheet, files) {
         }
       }
 
+      const totalsRowCount = parseInt(tableDoc.documentElement.getAttribute('totalsRowCount') ?? '0', 10)
+
+      // the labels of the totals row that are dynamic, the label should match the rendered value of its
+      // cell.  the table document is rendered without the data, so the label is updated from the rendered cell
+      if (totalsRowCount > 0) {
+        const tableColumnEls = Array.from(tableColumnsEl.childNodes).filter((n) => n.nodeName === 'tableColumn')
+        const parsedStartRangePart = parseCellRef(tablePartItem.mainRefParts[0])
+        const parsedEndRangePart = parseCellRef(tablePartItem.mainRefParts[1])
+
+        for (let columnIdx = 0; columnIdx < tableColumnEls.length; columnIdx++) {
+          const tableColumnEl = tableColumnEls[columnIdx]
+
+          if (!tableColumnEl.getAttribute('totalsRowLabel')?.includes('{{')) {
+            continue
+          }
+
+          const [targetColumnLetter] = getColumnFor(parsedStartRangePart.columnNumber, columnIdx)
+          const targetCellRef = `${targetColumnLetter}${parsedEndRangePart.rowNumber}`
+
+          tablePartItem.dynamicTotalsRowLabelsMeta.set(targetCellRef, {
+            dataVariableName: `newTotalsRowLabel${tablePartItem.dynamicTotalsRowLabelsMeta.size}`,
+            sourceEl: tableColumnEl
+          })
+        }
+      }
+
       tableParts.push(tablePartItem)
     }
   }
@@ -144,16 +171,18 @@ function prepareTables (sheet, files) {
     getRefCells () {
       return tableParts.flatMap((t) => Array.from(t.refsMeta.keys()).flatMap((refRange) => refRange.split(':')))
     },
-    // the table that the cell is part of ({ idx, refs, dynamicColumn }), the cell is part of the table when it is
-    // the start or end of some of its refs or when it is the cell of a dynamic column name. null when the cell
+    // the table that the cell is part of, the cell is part of the table when it is the
+    // start or end of some of its refs or when it is the cell of a dynamic column name or
+    // of a dynamic totals row label. null when the cell
     // is not part of any table. the cell can be part of more refs (the table ref and its autoFilter ref share
     // the start cell when the table has totals row), the main ref is always the first
     matchCell (cellRef) {
       return tableParts.reduce((acc, t, tIdx) => {
         const rangeRefs = Array.from(t.refsMeta.keys()).filter((refRange) => refRange.split(':').some((ref) => ref === cellRef))
         const isPartOfDynamicColumnRef = t.dynamicColumnsMeta.has(cellRef)
+        const isDynamicTotalsRowLabel = t.dynamicTotalsRowLabelsMeta.has(cellRef)
 
-        if (rangeRefs.length > 0 || isPartOfDynamicColumnRef) {
+        if (rangeRefs.length > 0 || isPartOfDynamicColumnRef || isDynamicTotalsRowLabel) {
           const result = {
             idx: tIdx
           }
@@ -164,6 +193,10 @@ function prepareTables (sheet, files) {
 
           if (isPartOfDynamicColumnRef) {
             result.dynamicColumn = true
+          }
+
+          if (isDynamicTotalsRowLabel) {
+            result.dynamicTotalsRowLabel = true
           }
 
           return result
@@ -215,6 +248,12 @@ function prepareTables (sheet, files) {
         for (const tableDynamicColumnMeta of tablePart.dynamicColumnsMeta.values()) {
           tableDynamicColumnMeta.sourceEl.setAttribute('name', `{{@${tableDynamicColumnMeta.dataVariableName}}}`)
           delete tableDynamicColumnMeta.sourceEl
+        }
+
+        // update dynamic totals row labels if needed
+        for (const tableDynamicTotalsRowLabelMeta of tablePart.dynamicTotalsRowLabelsMeta.values()) {
+          tableDynamicTotalsRowLabelMeta.sourceEl.setAttribute('totalsRowLabel', `{{@${tableDynamicTotalsRowLabelMeta.dataVariableName}}}`)
+          delete tableDynamicTotalsRowLabelMeta.sourceEl
         }
       }
     }

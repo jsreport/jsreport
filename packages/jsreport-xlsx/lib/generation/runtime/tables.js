@@ -31,6 +31,7 @@ function createTables (tables) {
           tableInstance = {
             id: instanceId,
             columnNames: new Map(),
+            totalsRowLabels: new Map(),
             refsParts: new Map()
           }
 
@@ -53,6 +54,10 @@ function createTables (tables) {
     // keeps the rendered name of a dynamic column of the table
     setColumnName (tablePartData, originalCellRef, name) {
       getLastInstance(tablePartData).columnNames.set(originalCellRef, name)
+    },
+    // keeps the rendered label of a dynamic totals row label of the table
+    setTotalsRowLabel (tablePartData, originalCellRef, label) {
+      getLastInstance(tablePartData).totalsRowLabels.set(originalCellRef, label)
     },
     // the tables that were rendered with their instances
     getRendered () {
