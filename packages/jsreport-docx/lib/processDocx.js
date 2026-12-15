@@ -231,8 +231,15 @@ module.exports = async (reporter, inputs, req) => {
 
     // we remove NUL, VERTICAL TAB unicode characters, which are characters that are illegal in XML
     // NOTE: we should likely find a way to remove illegal characters more generally, using some kind of unicode ranges
-    // eslint-disable-next-line no-control-regex
-    const contents = newContent.toString().replace(/\u0000|\u000b/g, '').replaceAll(paragraphSeparator, '').split(filesSeparator)
+    // we also remove the calls of the internal docxSData helper that were not evaluated, it happens when the call
+    // was added in the preprocess into a raw block of the template ({{{{raw}}}}...{{{{/raw}}}} in more paragraphs),
+    // such call would end as text in the xml, which makes the document invalid
+    const contents = newContent.toString()
+      // eslint-disable-next-line no-control-regex
+      .replace(/\u0000|\u000b/g, '')
+      .replace(/{{#?docxSData [^{}]{0,500}}}|{{\/docxSData}}/g, '')
+      .replaceAll(paragraphSeparator, '')
+      .split(filesSeparator)
 
     for (let i = 0; i < filesToRender.length; i++) {
       filesToRender[i].data = contents[i]

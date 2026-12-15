@@ -1967,6 +1967,39 @@ describe('docx', () => {
       }
     }
   })
+
+  it('raw block in multiple paragraphs with multiple sections', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        helpers: 'function raw (options) { return options.fn() }',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'raw-block-multiple-sections.docx'))
+          }
+        }
+      },
+      data: {
+        name: 'John'
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    // the content of the raw block is kept as it is (e-sign tags)
+    paragraphEls[0].textContent.should.be.eql('Sign: {{s:signer1}}')
+    paragraphEls[1].textContent.should.be.eql('Date: {{d:signer1}}')
+    paragraphEls[2].textContent.should.be.eql('John')
+    doc.getElementsByTagName('w:bookmarkStart')[0].getAttribute('w:name').should.be.eql('signature')
+
+    // the internal helper calls (section marks, bookmarks validation) are not evaluated in the raw block,
+    // they should not be in the output
+    doc.documentElement.toString().should.not.containEql('docxSData')
+  })
 })
 
 describe('docx with extensions.docx.previewInWordOnline === false', () => {
