@@ -47,6 +47,31 @@ describe('xlsx generation - conditions', () => {
     should(sheet.C3.v).be.eql('Boris')
   })
 
+  for (const show of [true, false]) {
+    it(`condition with a long helper call (${show})`, async () => {
+      const data = { show, name: 'Alexander', lastname: 'Smith', age: 32 }
+
+      const { sheet } = await render('condition-long-call', data, {
+        helpers: `
+          function eq (a, b) { return a === b }
+          function or (...args) { return args.slice(0, -1).some(Boolean) }
+        `
+      })
+
+      should(sheet['!ref']).be.eql('B3:D3')
+
+      if (show) {
+        should(sheet.B3.v).be.eql(data.name)
+        should(sheet.C3.v).be.eql(data.lastname)
+        should(sheet.D3.v).be.eql(data.age)
+      } else {
+        should(sheet.B3).be.not.ok()
+        should(sheet.C3).be.not.ok()
+        should(sheet.D3).be.not.ok()
+      }
+    })
+  }
+
   it('condition should render cells when true with includeZero', async () => {
     const { sheet } = await render('condition-include-zero', { count: 0 })
 

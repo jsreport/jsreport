@@ -13,7 +13,7 @@ const {
 // at the place of the {{#pptxStyle}} call we just add mark $pptxStyleStart[id] so we can find exact position of the start during post-process
 // the <pptxStyle> node will then include the handlebars generated values for color
 
-const pptxStyleCallRegExp = /{{#pptxStyle [^{}]{0,500}}}/
+const pptxStyleCallRegExp = /{{#pptxStyle [^{}]*}}/
 // here we added a:tbl just because we want the max parent to be it,
 // and want that if possible {{#pptxSData type='styles'}} to be inserted as wrapper of table
 const validParents = ['a:p', 'p:sp', 'a:tc', 'a:tr', 'a:tbl']
@@ -141,5 +141,5 @@ function processStyleClosingTag (doc, opening, ending, pptxStyleStartEl, pptxSty
 }
 
 function getPptxStyleCallRegexp () {
-  return /{{[#/]pptxStyle ?[^{}]{0,500}}}/
+  return /{{[#/]pptxStyle ?[^{}]*}}/
 }

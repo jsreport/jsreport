@@ -63,5 +63,5 @@ module.exports = (files) => {
 }
 
 function getDocxRemoveCallRegexp () {
-  return /{{{?docxRemove [^{}]{0,500}}?}}/
+  return /{{{?docxRemove [^{}]*}?}}/
 }

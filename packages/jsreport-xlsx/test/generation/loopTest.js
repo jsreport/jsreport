@@ -53,6 +53,37 @@ describe('xlsx generation - loops', () => {
     should(sheet.C3.v).be.eql(`${items[0].name}${items[1].name}${items[2].name}`)
   })
 
+  it('loop with a long helper call and block params', async () => {
+    const items = [{
+      name: 'Alexander',
+      lastname: 'Smith',
+      age: 32
+    }, {
+      name: 'John',
+      lastname: 'Doe',
+      age: 29
+    }]
+
+    const { sheet } = await render('loop-long-call', {
+      items
+    }, {
+      helpers: `
+        function eq (a, b) { return a === b }
+        function firstArg (items) { return items }
+      `
+    })
+
+    should(sheet['!ref']).be.eql('C2:E4')
+
+    should(sheet.C2.v).be.eql('Name')
+    should(sheet.C3.v).be.eql(items[0].name)
+    should(sheet.D3.v).be.eql(items[0].lastname)
+    should(sheet.E3.v).be.eql(items[0].age)
+    should(sheet.C4.v).be.eql(items[1].name)
+    should(sheet.D4.v).be.eql(items[1].lastname)
+    should(sheet.E4.v).be.eql(items[1].age)
+  })
+
   it('should autofit cols if configured', async () => {
     const items = [{
       name: 'Alexander',

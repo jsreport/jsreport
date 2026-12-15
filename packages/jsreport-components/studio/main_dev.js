@@ -46,8 +46,7 @@ function registerHandlebarsLanguage (monaco) {
       const lines = model.getLinesContent()
 
       for (let lineNumber = 0; lineNumber < lines.length; lineNumber++) {
-        let match
-        while ((match = handlebarComponentRegex.exec(lines[lineNumber])) !== null) {
+        for (const match of lines[lineNumber].matchAll(handlebarComponentRegex)) {
           const path = match[2]
           const entityPath = Studio.resolveEntityPath(Studio.getActiveEntity())
           const parentPath = `/${entityPath.split('/').slice(1, -1).join('/')}`

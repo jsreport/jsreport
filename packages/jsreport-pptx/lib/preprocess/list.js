@@ -1,4 +1,4 @@
-const regexp = /{{#pptxList [^{}]{0,500}}}/
+const regexp = /{{#pptxList [^{}]*}}/
 
 // this looks so far identical to the docxList, except the xml namespace w:p -> a:p
 

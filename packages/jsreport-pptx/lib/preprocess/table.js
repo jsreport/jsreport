@@ -1,5 +1,5 @@
 const { nodeListToArray, processOpeningTag, processClosingTag } = require('../utils')
-const regexp = /{{#?pptxTable [^{}]{0,500}}}/
+const regexp = /{{#?pptxTable [^{}]*}}/
 
 // the same idea as list, check the docs there
 module.exports = (files) => {

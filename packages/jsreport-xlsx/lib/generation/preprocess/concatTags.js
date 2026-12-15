@@ -122,11 +122,11 @@ function concatTextNodes (doc, elements) {
       // if yes then we mark this node to later remove it if its parent paragraph turns
       // to be empty
       if (tNodeToEvaluate.textContent.startsWith('{{#')) {
-        remainingText = remainingText.replace(/^{{#[^{}]{0,500}}}/, '')
+        remainingText = remainingText.replace(/^{{#[^{}]*}}/, '')
       } else if (tNodeToEvaluate.textContent.startsWith('{{else')) {
-        remainingText = remainingText.replace(/^{{else ?[^{}]{0,500}}}/, '')
+        remainingText = remainingText.replace(/^{{else ?[^{}]*}}/, '')
       } else if (tNodeToEvaluate.textContent.startsWith('{{/')) {
-        remainingText = remainingText.replace(/^{{\/[^{}]{0,500}}}/, '')
+        remainingText = remainingText.replace(/^{{\/[^{}]*}}/, '')
       }
 
       /* if (remainingText === '') {

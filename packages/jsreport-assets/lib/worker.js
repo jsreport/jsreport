@@ -1,18 +1,20 @@
 const util = require('util')
 const asyncReplace = util.promisify(require('async-replace-with-limit'))
 const { readAsset } = require('./assetsShared')
-const test = /{#asset ([^{}]{0,500})}/g
-const imageTest = /\.(jpeg|jpg|gif|png|svg)$/
-const fontTest = /\.(woff|ttf|otf|eot|woff2)$/
+// no global flag here, a global regexp keeps state (lastIndex) between .test/.exec calls,
+// and this one is shared by all the evaluateAssets calls of the worker
+const LEGACY_SYNTAX_REGEXP = /{#asset ([^{}\r\n]*)}/
+const IMAGE_EXTENSIONS_REGEXP = /\.(jpeg|jpg|gif|png|svg)$/
+const FONT_EXTENSIONS_REGEXP = /\.(woff|ttf|otf|eot|woff2)$/
 const fs = require('fs').promises
 const path = require('path')
 const Cache = require('./cache')
 
 function isImage (name) {
-  return name.match(imageTest) != null
+  return name.match(IMAGE_EXTENSIONS_REGEXP) != null
 }
 function isFont (name) {
-  return name.match(fontTest) != null
+  return name.match(FONT_EXTENSIONS_REGEXP) != null
 }
 
 async function evaluateAssets (reporter, definition, stringToReplace, req) {
@@ -65,12 +67,14 @@ async function evaluateAssets (reporter, definition, stringToReplace, req) {
     }).catch(done)
   }
 
-  const result = await asyncReplace(stringToReplace, test, convert)
+  // replace all legacy asset calls matches in the string
+  const result = await asyncReplace(stringToReplace, new RegExp(LEGACY_SYNTAX_REGEXP, 'g'), convert)
+
   if (replacedAssets.length) {
     reporter.logger.debug('Replaced assets ' + JSON.stringify(replacedAssets), req)
   }
 
-  if (test.test(result) && req.context.evaluateAssetsCounter < 100) {
+  if (LEGACY_SYNTAX_REGEXP.test(result) && req.context.evaluateAssetsCounter < 100) {
     return evaluateAssets(reporter, definition, result, req)
   }
 

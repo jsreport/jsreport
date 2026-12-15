@@ -260,6 +260,39 @@ describe('docx', () => {
     doc.getBody().should.containEql('More than 2 users')
   })
 
+  for (const [label, item, expectedTexts] of [
+    ['true', { field25: 'value25' }, ['Start', 'Conditional text', 'End']],
+    ['false', { field25: 'other' }, ['Start', 'End']]
+  ]) {
+    it(`condition with a long helper call (${label})`, async () => {
+      const result = await reporter.render({
+        template: {
+          engine: 'handlebars',
+          recipe: 'docx',
+          docx: {
+            templateAsset: {
+              content: fs.readFileSync(path.join(docxDirPath, 'condition-long-block-helper-call.docx'))
+            }
+          },
+          helpers: `
+            function eq (a, b) { return a === b }
+            function or (...args) { return args.slice(0, -1).some(Boolean) }
+          `
+        },
+        data: {
+          item
+        }
+      })
+
+      fs.writeFileSync(outputPath, result.content)
+
+      const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+      const paragraphTexts = nodeListToArray(doc.getElementsByTagName('w:p')).map((p) => p.textContent)
+
+      paragraphTexts.should.be.eql(expectedTexts)
+    })
+  }
+
   it('work normally with NUL character (should remove it)', async () => {
     const result = await reporter.render({
       template: {

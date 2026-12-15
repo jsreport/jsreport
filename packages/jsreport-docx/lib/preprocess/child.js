@@ -80,5 +80,5 @@ module.exports = (files, headerFooterRefs) => {
 }
 
 function getDocxChildCallRegexp () {
-  return /{{docxChild ([^{}]{0,500})}}/
+  return /{{docxChild ([^{}]*)}}/
 }

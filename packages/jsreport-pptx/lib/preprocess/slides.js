@@ -1,4 +1,4 @@
-const regexp = /{{pptxSlides [^{}]{0,500}}}/
+const regexp = /{{pptxSlides [^{}]*}}/
 
 module.exports = (files) => {
   for (const f of files.filter(f => f.path.includes('ppt/slides/slide'))) {

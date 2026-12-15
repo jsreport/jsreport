@@ -103,5 +103,5 @@ module.exports = (files, headerFooterRefs) => {
 }
 
 function getDocxHtmlCallRegexp () {
-  return /{{docxHtml [^{}]{0,500}}}/
+  return /{{docxHtml [^{}]*}}/
 }

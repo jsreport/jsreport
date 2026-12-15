@@ -1,5 +1,5 @@
 const { nodeListToArray, processOpeningTag, processClosingTag, getDimension, ptToTOAP } = require('../utils')
-const regexp = /{{#?docxTable [^{}]{0,500}}}/
+const regexp = /{{#?docxTable [^{}]*}}/
 
 // the same idea as list, check the docs there
 module.exports = (files) => {

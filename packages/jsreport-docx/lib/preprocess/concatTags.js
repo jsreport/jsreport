@@ -119,9 +119,9 @@ function concatTextNodes (doc, elements) {
       let remainingText = tNodeToEvaluate.textContent
 
       const blockCases = [
-        ['{{#', () => /^{{#[^{}]{0,500}}}/],
-        ['{{else', () => /^{{else ?[^{}]{0,500}}}/],
-        ['{{/', () => /^{{\/[^{}]{0,500}}}/]
+        ['{{#', () => /^{{#[^{}]*}}/],
+        ['{{else', () => /^{{else ?[^{}]*}}/],
+        ['{{/', () => /^{{\/[^{}]*}}/]
       ]
 
       const blockCasesStart = blockCases.map((b) => b[0])
@@ -130,6 +130,8 @@ function concatTextNodes (doc, elements) {
       // (like the end of a block helper and the start of another one)
       // example: {{/if}}{{#if ...}}
       do {
+        const textBefore = remainingText
+
         // detect if the text node only contain a block helper call
         // if yes then we mark this node to later remove it if its parent paragraph turns
         // to be empty
@@ -139,6 +141,12 @@ function concatTextNodes (doc, elements) {
             remainingText = remainingText.replace(blockRegexp, '')
             break
           }
+        }
+
+        // nothing was removed, the text starts like a block helper call but it is not one
+        // that we can parse, stop here to not loop forever
+        if (remainingText === textBefore) {
+          break
         }
       } while (blockCasesStart.find((blockStart) => remainingText.startsWith(blockStart)) != null)
 

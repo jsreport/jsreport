@@ -118,15 +118,23 @@ function concatTextNodes (doc, elements) {
       // (like the end of a block helper and the start of another one)
       // example: {{/if}}{{#if ...}}
       do {
+        const textBefore = remainingText
+
         // detect if the text node only contain a block helper call
         // if yes then we mark this node to later remove it if its parent paragraph turns
         // to be empty
         if (remainingText.startsWith('{{#')) {
-          remainingText = remainingText.replace(/^{{#[^{}]{0,500}}}/, '')
+          remainingText = remainingText.replace(/^{{#[^{}]*}}/, '')
         } else if (remainingText.startsWith('{{else')) {
-          remainingText = remainingText.replace(/^{{else ?[^{}]{0,500}}}/, '')
+          remainingText = remainingText.replace(/^{{else ?[^{}]*}}/, '')
         } else if (remainingText.startsWith('{{/')) {
-          remainingText = remainingText.replace(/^{{\/[^{}]{0,500}}}/, '')
+          remainingText = remainingText.replace(/^{{\/[^{}]*}}/, '')
+        }
+
+        // nothing was removed, the text starts like a block helper call but it is not one
+        // that we can parse, stop here to not loop forever
+        if (remainingText === textBefore) {
+          break
         }
       } while (remainingText.startsWith('{{#'))
 

@@ -130,6 +130,41 @@ describe('pptx', () => {
     should(text).containEql('Jan Blaha')
   })
 
+  for (const [label, item, expectedTexts] of [
+    ['true', { field25: 'value25' }, ['Start', 'Conditional text', 'End']],
+    ['false', { field25: 'other' }, ['Start', 'End']]
+  ]) {
+    it(`condition with a long helper call (${label})`, async () => {
+      const result = await reporter.render({
+        template: {
+          engine: 'handlebars',
+          recipe: 'pptx',
+          pptx: {
+            templateAsset: {
+              content: fs.readFileSync(path.join(pptxDirPath, 'condition-long-block-helper-call.pptx'))
+            }
+          },
+          helpers: `
+            function eq (a, b) { return a === b }
+            function or (...args) { return args.slice(0, -1).some(Boolean) }
+          `
+        },
+        data: {
+          item
+        }
+      })
+
+      await fsAsync.writeFile(outputPath, await result.output.getBuffer())
+
+      const files = await decompressResponse(result)
+      const doc = new DOMParser().parseFromString(files.find((f) => f.path === 'ppt/slides/slide1.xml').data.toString())
+      const txBody = doc.getElementsByTagName('p:txBody')[0]
+      const paragraphTexts = nodeListToArray(txBody.getElementsByTagName('a:p')).map((p) => p.textContent)
+
+      paragraphTexts.should.be.eql(expectedTexts)
+    })
+  }
+
   it('handlebars partials', async () => {
     const result = await reporter.render({
       template: {

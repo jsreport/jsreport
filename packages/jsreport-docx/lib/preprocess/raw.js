@@ -1,6 +1,6 @@
 const { nodeListToArray } = require('../utils')
 
-const regexp = /{{docxRaw [^{}]{0,500}}}/
+const regexp = /{{docxRaw [^{}]*}}/
 
 // the problem is that the {{docxRaw}} literal is in a w:t element, which is supposed to only contain literal text,
 // but we want the docxRaw helper to provide a raw XML fragment.

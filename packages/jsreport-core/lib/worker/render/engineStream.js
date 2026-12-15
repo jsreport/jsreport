@@ -23,7 +23,7 @@ module.exports = (reporter) => {
 
     const content = (await res.output.getBuffer()).toString()
 
-    const matches = [...content.matchAll(/{#stream ([^{}]{0,500})}/g)]
+    const matches = [...content.matchAll(/{#stream ([^{}\r\n]*)}/g)]
 
     async function * transform () {
       if (matches.length) {

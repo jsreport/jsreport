@@ -56,5 +56,5 @@ module.exports = function createImage (files, headerFooterRefs) {
 }
 
 function getDocxImageCallRegexp () {
-  return /{{docxImage [^{}]{0,500}}}/
+  return /{{docxImage [^{}]*}}/
 }

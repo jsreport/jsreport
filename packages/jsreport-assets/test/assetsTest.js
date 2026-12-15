@@ -49,6 +49,22 @@ describe('assets', function () {
     res.content.toString().should.be.eql('hello')
   })
 
+  it('should leave unclosed asset call as text instead of matching it across lines', async () => {
+    await reporter.documentStore.collection('assets').insert({
+      name: 'foo.html',
+      content: 'hello'
+    })
+
+    const res = await reporter.render({
+      template: {
+        content: '{#asset foo.html\nsome text} {#asset foo.html}',
+        recipe: 'html',
+        engine: 'none'
+      }
+    })
+    res.content.toString().should.be.eql('{#asset foo.html\nsome text} hello')
+  })
+
   it('should extract static asset (after template engine)', async () => {
     await reporter.documentStore.collection('assets').insert({
       name: 'foo.html',

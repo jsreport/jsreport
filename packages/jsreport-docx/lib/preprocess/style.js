@@ -13,7 +13,7 @@ const {
 // at the place of the {{#docxStyle}} call we just add mark $docxStyleStart[id] so we can find exact position of the start during post-process
 // the <docxStyle> node will then include the handlebars generated values for color
 
-const docxStyleCallRegExp = /{{#docxStyle [^{}]{0,500}}}/
+const docxStyleCallRegExp = /{{#docxStyle [^{}]*}}/
 // here we added w:tbl just because we want the max parent to be it,
 // and want that if possible {{#docxSData type='styles'}} to be inserted as wrapper of table
 const validParents = ['w:p', 'wps:wsp', 'w:tc', 'w:tr', 'w:tbl']
@@ -141,5 +141,5 @@ function processStyleClosingTag (doc, opening, ending, docxStyleStartEl, docxSty
 }
 
 function getDocxStyleCallRegexp () {
-  return /{{[#/]docxStyle ?[^{}]{0,500}}}/
+  return /{{[#/]docxStyle ?[^{}]*}}/
 }

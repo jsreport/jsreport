@@ -100,5 +100,5 @@ function getShapeNumberId (shapeId) {
 }
 
 function getDocxObjectCallRegexp () {
-  return /{{docxObject [^{}]{0,500}}}/
+  return /{{docxObject [^{}]*}}/
 }

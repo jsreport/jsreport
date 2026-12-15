@@ -698,13 +698,13 @@ function parseLogicBlockStartCall (logicBlock) {
   const asPart = supportsBlockParameters ? match[2] : null
 
   return {
-    argsPart: match[1].trimEnd(),
+    argsPart: match[1].trim(),
     asPart: asPart != null && asPart !== '' ? asPart.trim() : ''
   }
 }
 
 function getBlockStartHelperRegexp (helperName, blockParameters = false) {
-  return new RegExp(`{{#${helperName}\\s+([^{|}]{0,500})${blockParameters ? '(?:\\s*(as\\s+\\|\\w+\\|))?' : ''}\\s*}}`)
+  return new RegExp(`{{#${helperName}\\s([^{|}]*?)${blockParameters ? '(?:(as\\s+\\|\\w+\\|)\\s*)?' : ''}}}`)
 }
 
 function removeMatchesInTextFragments (textFragments, targetMatches) {

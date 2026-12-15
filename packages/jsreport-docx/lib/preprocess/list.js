@@ -1,4 +1,4 @@
-const regexp = /{{#docxList [^{}]{0,500}}}/
+const regexp = /{{#docxList [^{}]*}}/
 
 // the problem is that we want to run #docxList helper as #each, but we want to iterave over whole list item
 // this means we need to put the #docxList up the tree so it encapsulates whole list item
