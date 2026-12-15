@@ -418,6 +418,33 @@ describe('xlsx transformation - handlebars', () => {
     should(sheet.A1.v).be.eql('Hello world John')
   })
 
+  it('should set full calculation on load when transforming xlsx template without dynamic parts', async () => {
+    // the template has no handlebars, so the generation is skipped and only the transformation runs
+    const result = await reporter.render({
+      template: {
+        content: `
+          {{#xlsxAdd "xl/worksheets/sheet1.xml" "worksheet.sheetData[0].row"}}
+          <row r="5"><c r="C5"><v>1</v></c></row>
+          {{/xlsxAdd}}
+          {{{xlsxPrint}}}
+        `,
+        engine: 'handlebars',
+        recipe: 'xlsx',
+        xlsx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(xlsxDirPath, 'Book1.xlsx'))
+          }
+        }
+      }
+    })
+
+    const files = await decompress()(result.content)
+    const workbookXml = files.find((f) => f.path === 'xl/workbook.xml').data.toString()
+
+    // the formulas can reference the added cells, excel should recalculate them when the workbook is opened
+    workbookXml.should.match(/<calcPr [^>]*fullCalcOnLoad="1"/)
+  })
+
   it('should replace extract asset old syntax before templating engines', async () => {
     await reporter.documentStore.collection('assets').insert({
       name: 'sheet1.xml',

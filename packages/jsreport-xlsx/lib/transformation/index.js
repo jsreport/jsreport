@@ -14,6 +14,14 @@ module.exports = async (reporter, definition, req, res) => {
   const xlsxOutputContent = await fs.promises.readFile(resContent)
   req.data.$xlsxTemplate = await parseXlsx(xlsxOutputContent)
 
+  // the transformation can change the cells referenced by formulas, excel should recalculate them
+  // when the workbook is opened. the generation sets it too, but it is skipped for templates without dynamic parts
+  const workbookCalcPr = req.data.$xlsxTemplate['xl/workbook.xml']?.workbook?.calcPr?.[0]
+
+  if (workbookCalcPr != null) {
+    workbookCalcPr.$ = { ...workbookCalcPr.$, fullCalcOnLoad: '1' }
+  }
+
   reporter.logger.debug('Parsing xlsx content', req)
 
   req.context.asyncHandlebars = true
