@@ -896,6 +896,42 @@ describe('docx', () => {
     text.should.containEql('This is the second chapter')
   })
 
+  it('loop in paragraph with line break', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'loop-inline-with-break.docx'))
+          }
+        }
+      },
+      data: {
+        items: [{ name: 'one' }, { name: 'two' }, { name: 'three' }]
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    // line break in its own run, only between the items
+    getContent(paragraphEls[0]).should.be.eql('one<br>two<br>three')
+    // line break in its own run, after each item
+    getContent(paragraphEls[1]).should.be.eql('one<br>two<br>three<br>')
+    // line break in the same run
+    getContent(paragraphEls[2]).should.be.eql('one<br>two<br>three')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
   it('loop access to root data', async () => {
     const result = await reporter.render({
       template: {
