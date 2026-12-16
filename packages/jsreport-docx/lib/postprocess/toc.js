@@ -216,6 +216,7 @@ module.exports = async (files) => {
 
       if (paragraphRefEl != null) {
         let hasPointSuffix = false
+        let hasNumberRun = false
 
         for (let idx = 0; idx < titles.length; idx++) {
           const titleInfo = titles[idx]
@@ -271,6 +272,9 @@ module.exports = async (files) => {
 
                   if (tRefEl != null) {
                     hasPointSuffix = tRefEl.textContent.endsWith('.')
+                    // the entry with number, title and page runs, the number without point suffix
+                    // (for example when the headings are numbered by the style)
+                    hasNumberRun = rEls.length > 2 && /^\d+(\.\d+)*$/.test(tRefEl.textContent.trim())
                   }
                 }
               }
@@ -287,7 +291,7 @@ module.exports = async (files) => {
 
               if (
                 (rEls.length > 1 && hasPointSuffix) ||
-                (rEls.length > 2 && titleInfo.listItemId != null)
+                (rEls.length > 2 && (titleInfo.listItemId != null || hasNumberRun))
               ) {
                 let level
 
