@@ -1875,6 +1875,48 @@ describe('docx image', () => {
     }
   })
 
+  it('image loop over array of strings with src=this', async () => {
+    const images = [
+      fs.readFileSync(path.join(docxDirPath, 'image.png')),
+      fs.readFileSync(path.join(docxDirPath, 'image2.png'))
+    ]
+
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'image-loop-this.docx'))
+          }
+        }
+      },
+      data: {
+        // the handlebars "this" of a string item is a String object in the loop
+        photos: images.map((imageBuf) => 'data:image/png;base64,' + imageBuf.toString('base64'))
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const { files, documents: [doc, docRels] } = await getDocumentsFromDocxBuf(result.content, ['word/document.xml', 'word/_rels/document.xml.rels'], { returnFiles: true })
+    const drawingEls = nodeListToArray(doc.getElementsByTagName('w:drawing'))
+
+    drawingEls.length.should.be.eql(2)
+
+    for (const [idx, drawingEl] of drawingEls.entries()) {
+      const imageRelId = drawingEl.getElementsByTagName('a:blip')[0].getAttribute('r:embed')
+
+      const imageRelEl = nodeListToArray(docRels.getElementsByTagName('Relationship')).find((el) => {
+        return el.getAttribute('Id') === imageRelId
+      })
+
+      const imageFile = files.find(f => f.path === `word/${imageRelEl.getAttribute('Target')}`)
+
+      Buffer.compare(imageFile.data, images[idx]).should.be.eql(0)
+    }
+  })
+
   it('image loop with customized bookmark names', async () => {
     const images = [
       fs.readFileSync(path.join(docxDirPath, 'image.png')),
