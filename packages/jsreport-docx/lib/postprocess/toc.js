@@ -160,7 +160,11 @@ module.exports = async (files) => {
       const textContainerEl = nodeListToArray(paragraphEl.childNodes).find((el) => el.nodeName === 'w:r')
 
       if (textContainerEl != null && bookmarkStartEl != null) {
-        title.title = paragraphEl.textContent
+        // only the text of the runs, the paragraph can contain drawings with offsets or text boxes
+        title.title = nodeListToArray(paragraphEl.getElementsByTagName('w:t'))
+          .filter((tEl) => !hasAncestor(tEl, ['w:drawing', 'w:pict', 'mc:AlternateContent'], paragraphEl))
+          .map((tEl) => tEl.textContent)
+          .join('')
 
         title.bookmark = {
           id: bookmarkStartEl.getAttribute('w:id'),
@@ -317,4 +321,19 @@ module.exports = async (files) => {
       return serializeXml(sdtContentEl)
     }
   )
+}
+
+// checks if the element is inside some of the element names (until the stop element)
+function hasAncestor (el, names, stopEl) {
+  let current = el.parentNode
+
+  while (current != null && current !== stopEl) {
+    if (names.includes(current.nodeName)) {
+      return true
+    }
+
+    current = current.parentNode
+  }
+
+  return false
 }
