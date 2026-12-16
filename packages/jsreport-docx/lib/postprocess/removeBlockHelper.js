@@ -2,6 +2,13 @@ const { DOMParser } = require('@xmldom/xmldom')
 const recursiveStringReplaceAsync = require('../recursiveStringReplaceAsync')
 const { nodeListToArray, serializeXml } = require('../utils')
 
+// the elements of the run that produce visible content
+const runContentNodeNames = [
+  'w:t', 'w:br', 'w:cr', 'w:tab', 'w:ptab', 'w:sym', 'w:noBreakHyphen', 'w:softHyphen',
+  'w:drawing', 'w:pict', 'w:object', 'mc:AlternateContent', 'w:fldChar', 'w:instrText',
+  'w:footnoteReference', 'w:endnoteReference', 'w:commentReference'
+]
+
 module.exports = async (files) => {
   const documentFile = files.find(f => f.path === 'word/document.xml')
 
@@ -38,12 +45,43 @@ module.exports = async (files) => {
 function processParagraphBlockHelperContainer (paragraphEl) {
   paragraphEl.removeAttribute('__block_helper_container__')
 
-  const blockTextNodes = nodeListToArray(paragraphEl.getElementsByTagName('w:t')).filter((node) => {
-    return node.getAttribute('__block_helper__') === 'true'
-  })
+  const blockTextNodes = []
+
+  for (const node of nodeListToArray(paragraphEl.getElementsByTagName('w:t'))) {
+    if (node.getAttribute('__block_helper__') !== 'true') {
+      continue
+    }
+
+    node.removeAttribute('__block_helper__')
+
+    // the text node can get content when the start of the node is part of a loop in the paragraph,
+    // for example {{#each items}}{{name}}{{#if @last}}{{else}}<w:br/>{{/if}}{{/each}}, the next items
+    // are rendered inside the text node of {{/if}}{{/each}}, such text node needs to be preserved
+    if (node.textContent === '') {
+      blockTextNodes.push(node)
+    }
+  }
 
   for (const textNode of blockTextNodes) {
     const rNode = textNode.parentNode
+
+    // the run was already removed with other text node of block helper
+    if (rNode?.parentNode == null) {
+      continue
+    }
+
+    // the run contains other content (like line break), only the text node is removed.
+    // markers like w:lastRenderedPageBreak are not content
+    const hasOtherContent = nodeListToArray(rNode.childNodes).some((node) => (
+      node !== textNode && runContentNodeNames.includes(node.nodeName) &&
+      (node.nodeName !== 'w:t' || node.textContent !== '')
+    ))
+
+    if (hasOtherContent) {
+      rNode.removeChild(textNode)
+      continue
+    }
+
     let nextNode = rNode.nextSibling
     let nextRNode
 
