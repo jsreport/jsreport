@@ -1098,6 +1098,9 @@ const __xlsxD = (function () {
     let value
 
     if (shouldCallBlock) {
+      // we do this because handlebars sometimes wraps the primitive values with their
+      // object counterparts, so we need to ensure that we get the primitive value for
+      // conditions checks to work correctly
       const thisUnwrapped = this != null && typeof this.valueOf === 'function' ? this.valueOf() : this
       value = options.fn(thisUnwrapped)
     } else {
@@ -1114,9 +1117,9 @@ const __xlsxD = (function () {
     }
 
     if (value != null && typeof value.valueOf === 'function') {
-      // we do this because handlebars something wraps the primitive values with their
+      // we do this because handlebars sometimes wraps the primitive values with their
       // object counterparts, so we need to ensure that we get the primitive value for
-      // conditions to work correctly
+      // conditions checks to work correctly
       value = value.valueOf()
     }
 
