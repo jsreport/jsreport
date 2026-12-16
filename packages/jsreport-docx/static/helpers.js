@@ -1098,6 +1098,14 @@ async function docxImage (optionsToUse) {
   optionsToUse.hash.usePlaceholderSize = await jsreport.templatingEngines.waitForAsyncHelper(optionsToUse.hash.usePlaceholderSize)
   optionsToUse.hash.bookmarkName = await jsreport.templatingEngines.waitForAsyncHelper(optionsToUse.hash.bookmarkName)
 
+  // the "this" of a string item in a handlebars loop is a String object, for example {{docxImage src=this}},
+  // it can be from other realm (sandbox), so instanceof is not enough
+  for (const key of ['src', 'fallbackSrc']) {
+    if (typeof optionsToUse.hash[key] !== 'string' && Object.prototype.toString.call(optionsToUse.hash[key]) === '[object String]') {
+      optionsToUse.hash[key] = optionsToUse.hash[key].toString()
+    }
+  }
+
   if (
     optionsToUse.hash.src == null &&
     optionsToUse.hash.fallbackSrc == null &&
