@@ -965,6 +965,32 @@ describe('docx', () => {
     blockHelperAttrs.length.should.be.eql(0)
   })
 
+  it('block helper call with line break in the same run', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-with-break-in-run.docx'))
+          }
+        }
+      },
+      data: {
+        show: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEl = nodeListToArray(doc.getElementsByTagName('w:p'))[0]
+
+    // the run with the block helper call is removed together with its line break
+    paragraphEl.textContent.should.be.eql('beforetext')
+    paragraphEl.getElementsByTagName('w:br').length.should.be.eql(0)
+  })
+
   it('loop access to root data', async () => {
     const result = await reporter.render({
       template: {
