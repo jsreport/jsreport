@@ -207,6 +207,27 @@ describe('xlsx generation - loops', () => {
     })
   })
 
+  it('loop over object should generate new rows for its values', async () => {
+    // handlebars each iterates the values of the object
+    const items = {
+      first: { name: 'Alexander', lastname: 'Smith', age: 32 },
+      second: { name: 'John', lastname: 'Doe', age: 29 },
+      third: { name: 'Jane', lastname: 'Montana', age: 23 }
+    }
+
+    const { sheet } = await render({ mode: 'row' }, {
+      items
+    })
+
+    should(sheet['!ref']).be.eql('C2:E5')
+    should(sheet.C3.v).be.eql('Alexander')
+    should(sheet.D3.v).be.eql('Smith')
+    should(sheet.E3.v).be.eql(32)
+    should(sheet.C4.v).be.eql('John')
+    should(sheet.C5.v).be.eql('Jane')
+    should(sheet.E5.v).be.eql(23)
+  })
+
   // #endregion basic features and options
 
   const modes = process.env.XLSX_MODE != null ? process.env.XLSX_MODE.split(',') : ['row', 'block', 'vertical', 'dynamic']
