@@ -454,6 +454,25 @@ describe('html extraction', () => {
       should(table.rows[0][0].elements[0].width).be.eql(612)
       should(table.rows[0][0].elements[0].height).be.eql(408)
     })
+
+    it('should skip image with empty or missing src', async () => {
+      const table = await pageEval(`
+        <table>
+          <tr>
+            <td><img src="" />Empty</td>
+            <td><img src=" " />Blank</td>
+            <td><img />Missing</td>
+          </tr>
+        </table>
+      `)
+
+      should(table.rows).have.length(1)
+      should(table.rows[0]).have.length(3)
+
+      for (const cell of table.rows[0]) {
+        should(cell.elements.length).be.eql(0)
+      }
+    })
   }
 })
 
@@ -5725,6 +5744,27 @@ describe('html to xlsx conversion with strategy', () => {
       should(matchedImageRel.getAttribute('Type')).be.eql('http://schemas.openxmlformats.org/officeDocument/2006/relationships/image')
 
       should(path.posix.join('xl/worksheets', matchedImageRel.getAttribute('Target'))).be.eql('xl/media/image1.jpeg')
+    })
+
+    it('should ignore image with empty src', async () => {
+      const stream = await conversion(`
+        <table>
+          <tr>
+            <td>A</td>
+            <td><img src="" /></td>
+          </tr>
+        </table>
+      `)
+
+      const resultBuf = await streamToBuffer(stream)
+
+      const parsedXlsx = xlsx.read(resultBuf)
+
+      should(parsedXlsx.Sheets[parsedXlsx.SheetNames[0]].A1.v).be.eql('A')
+
+      const [sheetDoc] = await getDocumentsFromXlsxBuf(resultBuf, ['xl/worksheets/sheet1.xml'], { strict: true })
+
+      should(sheetDoc.getElementsByTagName('drawing').length).be.eql(0)
     })
   }
 })

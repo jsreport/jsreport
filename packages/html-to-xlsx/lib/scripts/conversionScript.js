@@ -34,6 +34,14 @@ function conversion () {
 
       for (idx = 0; idx < imageEls.length; idx++) {
         var imgEl = imageEls[idx]
+        var srcAttr = imgEl.getAttribute('src')
+
+        // the image without src doesn't display anything in the browser,
+        // the empty src is resolved to the url of the page itself
+        if (srcAttr == null || srcAttr.trim() === '') {
+          continue
+        }
+
         elements.push({
           name: 'image',
           src: imgEl.src,
