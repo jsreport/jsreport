@@ -541,6 +541,18 @@ const __xlsxD = (function () {
         }
       }
 
+      let keys = null
+
+      // the same as handlebars each, the loop can iterate an iterable or the values of an object (@key is its property name)
+      if (dynamicPart == null && targetData != null && typeof targetData === 'object' && !Array.isArray(targetData)) {
+        if (typeof targetData[Symbol.iterator] === 'function') {
+          targetData = Array.from(targetData)
+        } else {
+          keys = Object.keys(targetData)
+          targetData = keys.map((key) => targetData[key])
+        }
+      }
+
       // for empty data we create an array with one empty object,
       // this is needed because we want to preserve the original row.
       // we want to preserve the loop execution too when keepCells was used for conditionals
@@ -578,7 +590,7 @@ const __xlsxD = (function () {
 
       runtime.logicBlocks.register(loopItem)
 
-      loopState = { targetData, loopItem, emptyCells, index: 0 }
+      loopState = { targetData, keys, loopItem, emptyCells, index: 0 }
       regionState.loops.set(hierarchyId, loopState)
 
       // the next iterations are put at the start of the queue (as a range), so the iterations of a nested loop
@@ -599,12 +611,12 @@ const __xlsxD = (function () {
 
     const index = loopState.index
 
-    const { targetData, loopItem } = loopState
+    const { targetData, keys, loopItem } = loopState
     const newData = Handlebars.createFrame(options.data)
 
     newData.currentLogicBlockId = loopItem.id
     newData.index = index
-    newData.key = index
+    newData.key = keys != null && index < keys.length ? keys[index] : index
 
     if (isDynamicColumnsPart) {
       // the columns keep the @first, @last of the rows
