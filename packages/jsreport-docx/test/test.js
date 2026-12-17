@@ -956,10 +956,259 @@ describe('docx', () => {
 
     // line break in its own run, only between the items
     getContent(paragraphEls[0]).should.be.eql('one<br>two<br>three')
-    // line break in its own run, after each item
-    getContent(paragraphEls[1]).should.be.eql('one<br>two<br>three<br>')
+    // line break in its own run, after each item. {{/each}} is in its own last line,
+    // the line break that creates that line is removed with it
+    getContent(paragraphEls[1]).should.be.eql('one<br>two<br>three')
     // line break in the same run
     getContent(paragraphEls[2]).should.be.eql('one<br>two<br>three')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('block helper call with line break in the same run', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-with-break-in-run.docx'))
+          }
+        }
+      },
+      data: {
+        show: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    paragraphEls.length.should.be.eql(1)
+    // before<br>{{#if show}}text{{/if}}, the line break is in the same run of {{#if show}}.
+    // the block helper is not alone in its line (text is there), so the line break is preserved
+    getContent(paragraphEls[0]).should.be.eql('before<br>text')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('loop in paragraph with block helpers in their own lines', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'loop-block-tags-own-line.docx'))
+          }
+        }
+      },
+      data: {
+        items: [{ name: 'one' }, { name: 'two' }, { name: 'three' }]
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    paragraphEls.length.should.be.eql(4)
+    // {{#each items}}<br>{{name}}<br>{{/each}}
+    getContent(paragraphEls[0]).should.be.eql('one<br>two<br>three')
+    // {{#each items}}<br>{{name}}<br>{{/each}}<br>after
+    getContent(paragraphEls[1]).should.be.eql('one<br>two<br>three<br>after')
+    // before<br>{{#each items}}<br>{{name}}<br>{{/each}}
+    getContent(paragraphEls[2]).should.be.eql('before<br>one<br>two<br>three')
+    // before<br>{{#if missing}}<br>hidden<br>{{/if}}
+    getContent(paragraphEls[3]).should.be.eql('before')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('block helper in line with other content than runs', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-line-with-other-content.docx'))
+          }
+        }
+      },
+      data: {
+        show: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    paragraphEls.length.should.be.eql(4)
+    // {{#if show}}intro<br><hyperlink>{{/if}}, the hyperlink is in the line of {{/if}}
+    getContent(paragraphEls[0]).should.be.eql('intro<br>link')
+    // {{#if show}}<hyperlink><br>text{{/if}}, the hyperlink is in the line of {{#if}}
+    getContent(paragraphEls[1]).should.be.eql('link<br>text')
+    // {{#if show}}<bookmark><br>text{{/if}}, the bookmark is not content
+    getContent(paragraphEls[2]).should.be.eql('text')
+    paragraphEls[2].getElementsByTagName('w:bookmarkStart').length.should.be.eql(1)
+    // intro<br><proofErr>{{#if show}}{{/if}}, the proofErr is not content
+    getContent(paragraphEls[3]).should.be.eql('intro')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('block helper with line breaks in the same run after it', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-line-breaks-in-same-run.docx'))
+          }
+        }
+      },
+      data: {
+        show: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    paragraphEls.length.should.be.eql(4)
+    // {{#if show}}<run: br, text, br, more>{{/if}}, only the new line of {{#if}} is removed
+    getContent(paragraphEls[0]).should.be.eql('text<br>more')
+    // {{#if show}}<run: text, br, more>{{/if}}, the text is in the line of {{#if}}
+    getContent(paragraphEls[1]).should.be.eql('text<br>more')
+    // {{#if show}}<run: br, br, text>{{/if}}
+    getContent(paragraphEls[2]).should.be.eql('<br>text')
+    // {{#if show}}<run: br, br, br, text>{{/if}}
+    getContent(paragraphEls[3]).should.be.eql('<br><br>text')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('block helper with different types of line breaks', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-new-line-types.docx'))
+          }
+        }
+      },
+      data: {
+        show: true
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => ['w:t', 'w:br', 'w:cr'].includes(n.nodeName)).map((n) => {
+        if (n.nodeName === 'w:t') {
+          return n.textContent
+        }
+
+        if (n.nodeName === 'w:cr') {
+          return '<cr>'
+        }
+
+        return n.getAttribute('w:type') !== '' ? `<br:${n.getAttribute('w:type')}>` : '<br>'
+      })
+    )).filter((c) => c !== '').join('')
+
+    paragraphEls.length.should.be.eql(6)
+    // {{#if show}}<run: br, br>text{{/if}}, the second new line is an empty line of the user
+    getContent(paragraphEls[0]).should.be.eql('<br>text')
+    // {{#if show}}<run: br, column break>text{{/if}}, the column break is not a new line
+    getContent(paragraphEls[1]).should.be.eql('<br:column>text')
+    // {{#if show}}<run: textWrapping break>text{{/if}}
+    getContent(paragraphEls[2]).should.be.eql('text')
+    // {{#if show}}<run: cr>text{{/if}}
+    getContent(paragraphEls[3]).should.be.eql('text')
+    // {{#if show}}intro<run: textWrapping break>{{/if}}
+    getContent(paragraphEls[4]).should.be.eql('intro')
+    // {{#if show}}intro<run: cr>{{/if}}
+    getContent(paragraphEls[5]).should.be.eql('intro')
+
+    const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
+    blockHelperAttrs.length.should.be.eql(0)
+  })
+
+  it('block helper with its lines in the same run of other content', async () => {
+    const result = await reporter.render({
+      template: {
+        engine: 'handlebars',
+        recipe: 'docx',
+        docx: {
+          templateAsset: {
+            content: fs.readFileSync(path.join(docxDirPath, 'block-helper-lines-in-same-run.docx'))
+          }
+        }
+      },
+      data: {
+        show: true,
+        items: [{ name: 'one' }, { name: 'two' }, { name: 'three' }]
+      }
+    })
+
+    fs.writeFileSync(outputPath, result.content)
+
+    const [doc] = await getDocumentsFromDocxBuf(result.content, ['word/document.xml'])
+    const paragraphEls = nodeListToArray(doc.getElementsByTagName('w:p'))
+
+    const getContent = (pEl) => nodeListToArray(pEl.getElementsByTagName('w:r')).flatMap((rEl) => (
+      nodeListToArray(rEl.childNodes).filter((n) => n.nodeName === 'w:t' || n.nodeName === 'w:br').map((n) => n.nodeName === 'w:br' ? '<br>' : n.textContent)
+    )).filter((c) => c !== '').join('')
+
+    // all the content of each paragraph is in a single run
+    paragraphEls.length.should.be.eql(5)
+    // {{#each items}}{{name}}<br>{{/each}}
+    getContent(paragraphEls[0]).should.be.eql('one<br>two<br>three')
+    // {{#if show}}<br>text<br>{{/if}}
+    getContent(paragraphEls[1]).should.be.eql('text')
+    // {{#each items}}<br>{{name}}<br>{{/each}}
+    getContent(paragraphEls[2]).should.be.eql('one<br>two<br>three')
+    // intro<br>{{#if show}}<br>text<br>{{/if}}
+    getContent(paragraphEls[3]).should.be.eql('intro<br>text')
+    // {{#if show}}<br>text<br>{{/if}}<br>after
+    getContent(paragraphEls[4]).should.be.eql('text<br>after')
 
     const blockHelperAttrs = nodeListToArray(doc.getElementsByTagName('w:t')).filter((tEl) => tEl.hasAttribute('__block_helper__'))
     blockHelperAttrs.length.should.be.eql(0)
