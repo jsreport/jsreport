@@ -29,13 +29,13 @@ RUN rm -rf /tmp/*
 USER jsreport:jsreport
 
 ENV NVM_DIR=/home/jsreport/.nvm
-ENV NODE_VERSION=24.23.0
+ENV NODE_MAJOR=26
 
-# node
+# node, the latest release of the major version, linked to a fixed path because the exact version isn't known here
 RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash && \
-    /bin/bash -c "source $NVM_DIR/nvm.sh && nvm install $NODE_VERSION && nvm use --delete-prefix $NODE_VERSION"
+    /bin/bash -c "source $NVM_DIR/nvm.sh && nvm install $NODE_MAJOR && nvm use --delete-prefix $NODE_MAJOR && ln -s \$(nvm_version_path \$(nvm version $NODE_MAJOR)) $NVM_DIR/current"
 
-ENV PATH=$NVM_DIR/versions/node/v$NODE_VERSION/bin:$PATH
+ENV PATH=$NVM_DIR/current/bin:$PATH
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV WORKDIR=/app
 ENV PUPPETEER_CACHE_DIR=/app/.puppeteer-cache
