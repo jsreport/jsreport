@@ -54,21 +54,6 @@ module.exports = (reporter, {
     releaseTimeout
   })
 
-  function onSIGTERM () {
-    reporter.logger.debug(`Quiting worker, unsetting tenants with in worker ${reporter.options.ip} ${reporter.options.stack}`)
-
-    function exit () {
-      process.exit()
-    }
-
-    reporter.documentStore.internalCollection('tenantWorkers').remove({
-      ip: reporter.options.ip,
-      stack: reporter.options.stack
-    }).then(exit, exit)
-  }
-
-  process.on('SIGTERM', onSIGTERM)
-
   return {
     serversChecker,
     containersManager,
@@ -82,7 +67,17 @@ module.exports = (reporter, {
     },
     async close () {
       try {
-        process.removeListener('SIGTERM', onSIGTERM)
+        reporter.logger.debug(`Unsetting tenants with in worker ${reporter.options.ip} ${reporter.options.stack}`)
+        // other servers stop delegating requests to this server
+        await reporter.documentStore.internalCollection('tenantWorkers').remove({
+          ip: reporter.options.ip,
+          stack: reporter.options.stack
+        })
+      } catch (e) {
+        reporter.logger.error(`Error while trying to unset tenants with in worker: ${e.message}`)
+      }
+
+      try {
         serversChecker.stopPingInterval()
         serversChecker.stopStatusInterval()
         await containersManager.close()

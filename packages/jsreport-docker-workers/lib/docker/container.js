@@ -37,6 +37,7 @@ module.exports = class Container {
     this.logOpt = container.logOpt || { 'max-size': '1m', 'max-file': '10' }
     this.sharedTempHostBindMountRootPath = container.sharedTempHostBindMountRootPath
     this.sharedTempRewriteRootPathTo = container.sharedTempRewriteRootPathTo
+    this.stopTimeout = container.stopTimeout
     this.tempDirectory = tempDirectory
 
     this.url = `http://${hostIp}:${port}`
@@ -62,6 +63,11 @@ module.exports = class Container {
 
     runCMD += ` --volume=${this.sharedTempHostBindMountRootPath}/${this.id}/autocleanup:/tmp/jsreport/autocleanup`
     runCMD += ' --tmpfs=/tmp'
+
+    if (this.stopTimeout != null) {
+      // docker stops all containers in parallel on the host shutdown, the worker needs to live until the main finishes the running requests
+      runCMD += ` --stop-timeout=${this.stopTimeout}`
+    }
 
     // the .config .local .cache are needed for unoconv, I wasn't able to find different way to configure libre office to use different location for temps
     runCMD += ` --network=${this.network} --tmpfs=/root/.npm --tmpfs=/tmp/jsreport --tmpfs=/root/.config --tmpfs=/root/.local --tmpfs=/root/.cache --name ${this.id} --read-only`

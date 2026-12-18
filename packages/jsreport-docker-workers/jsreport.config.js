@@ -65,6 +65,10 @@ module.exports = {
                 '$jsreport-acceptsDuration': true,
                 default: 10000
               },
+              stopTimeout: {
+                type: 'number',
+                description: 'seconds docker waits for the worker container to stop before killing it, docker stops all containers in parallel on the host shutdown and the worker needs to outlive the main finishing the running requests'
+              },
               restartPolicy: { type: 'boolean', default: true },
               warmupPolicy: { type: 'boolean', default: true },
               restartTimeout: {
