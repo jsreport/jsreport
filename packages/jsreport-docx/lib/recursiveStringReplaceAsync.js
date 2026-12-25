@@ -78,12 +78,15 @@ function matchAll (str, left, right, flags, onlyTopLevel) {
 }
 
 function replaceAll (str, matches) {
-  return [...matches].reverse().reduce(function (res, match) {
-    const prefix = res.slice(0, match.left.offset)
-    const postfix = res.slice(match.right.offset + match.right.match.length)
+  let result = ''
+  let lastIndex = 0
 
-    return prefix + match.replacement + postfix
-  }, str)
+  for (const match of matches) {
+    result += str.slice(lastIndex, match.left.offset) + match.replacement
+    lastIndex = match.right.offset + match.right.match.length
+  }
+
+  return result + str.slice(lastIndex)
 }
 
 async function assignReplacement (match, replacer) {
