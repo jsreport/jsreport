@@ -274,6 +274,47 @@ describe('pdfjs', () => {
     texts.should.have.length(97)
   })
 
+  it('append should preserve page attributes inherited from the parent Pages', async () => {
+    const document = new Document()
+    document.append(new External(fs.readFileSync(path.join(__dirname, 'main.pdf'))))
+    document.append(new External(fs.readFileSync(path.join(__dirname, 'inherited-page-attributes.pdf'))))
+    const pdfBuffer = await document.asBuffer()
+    const { catalog, texts } = await validate(pdfBuffer)
+    texts.should.be.eql(['main', 'letter', 'rotated', 'own'])
+
+    const [, letter, rotated, own] = catalog.properties.get('Pages').object.properties.get('Kids').map(kid => kid.object.properties)
+
+    for (const page of [letter, rotated, own]) {
+      page.get('Resources').get('Font').get('F1').object.properties.get('BaseFont').name.should.be.eql('Helvetica')
+    }
+
+    Array.from(letter.get('MediaBox')).should.be.eql([0, 0, 612, 792])
+    letter.has('CropBox').should.be.false()
+    letter.has('Rotate').should.be.false()
+
+    Array.from(rotated.get('MediaBox')).should.be.eql([0, 0, 792, 612])
+    Array.from(rotated.get('CropBox')).should.be.eql([10, 10, 782, 602])
+    rotated.get('Rotate').should.be.eql(90)
+
+    Array.from(own.get('MediaBox')).should.be.eql([0, 0, 300, 200])
+    Array.from(own.get('CropBox')).should.be.eql([0, 0, 300, 200])
+    own.get('Rotate').should.be.eql(0)
+  })
+
+  it('merge should use page attributes inherited from the parent Pages', async () => {
+    const document = new Document()
+    document.append(new External(fs.readFileSync(path.join(__dirname, 'main.pdf'))))
+    document.merge(new External(fs.readFileSync(path.join(__dirname, 'inherited-page-attributes.pdf'))))
+    const pdfBuffer = await document.asBuffer()
+    const { catalog, texts } = await validate(pdfBuffer)
+    texts[0].should.containEql('main').and.containEql('letter')
+
+    const page = catalog.properties.get('Pages').object.properties.get('Kids')[0].object
+    const xobj = page.properties.get('Resources').get('XObject').get('X1.0').object
+    Array.from(xobj.properties.get('BBox')).should.be.eql([0, 0, 612, 792])
+    xobj.properties.get('Resources').get('Font').has('F1').should.be.true()
+  })
+
   it('merge with multiple fields and pages', async () => {
     const document = new Document()
     const external = new External(fs.readFileSync(path.join(__dirname, '2pages2fields.pdf')))
