@@ -15,6 +15,13 @@ module.exports = {
             type: 'object',
             properties: {
               cookie: { type: 'object' },
+              duration: {
+                type: 'number',
+                minimum: 1,
+                multipleOf: 1,
+                default: 1000 * 60 * 60 * 24 * 365 * 10,
+                description: 'cookie session duration in milliseconds. defaults to ten years.'
+              },
               secret: { type: 'string' }
             }
           },

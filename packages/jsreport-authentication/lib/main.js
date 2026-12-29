@@ -45,7 +45,7 @@ function addPassport (reporter, app, admin, definition) {
     cookieName: 'session',
     cookie: { sameSite: 'lax', ...definition.options.cookieSession.cookie },
     secret: definition.options.cookieSession.secret,
-    duration: 1000 * 60 * 60 * 24 * 365 * 10 // forever
+    duration: definition.options.cookieSession.duration
   }))
 
   // https://github.com/jaredhanson/passport/issues/904

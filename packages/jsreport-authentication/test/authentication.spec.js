@@ -649,6 +649,50 @@ describe('authentication', () => {
   })
 })
 
+describe('authentication cookie duration', () => {
+  let reporter
+
+  function init (duration) {
+    reporter = jsreport()
+      .use(require('../')({
+        cookieSession: { secret: 'foo', duration },
+        admin: { username: 'admin', password: 'password' }
+      }))
+      .use(require('@jsreport/jsreport-express')({ start: false }))
+      .use(require('@jsreport/jsreport-studio')())
+
+    return reporter.init()
+  }
+
+  afterEach(() => reporter.close())
+
+  for (const [label, duration, expected] of [
+    ['the ten-year default', undefined, 315360000000],
+    ['a configured duration in milliseconds', 3600000, 3600000]
+  ]) {
+    it(`should set the login cookie expiry using ${label}`, async () => {
+      await init(duration)
+      const start = Date.now()
+      const response = await request(reporter.express.app).post('/login')
+        .set('Sec-Fetch-Site', 'same-origin')
+        .type('form')
+        .send({ username: 'admin', password: 'password' })
+        .expect(302)
+
+      const cookie = response.headers['set-cookie'][0]
+      const expires = Date.parse(cookie.match(/expires=([^;]+)/i)[1])
+      // client-sessions rounds the cookie expiry up to the next whole second.
+      expires.should.be.within(start + expected, Date.now() + expected + 1000)
+    })
+  }
+
+  for (const duration of [0, -1, 1.5, '24h']) {
+    it(`should reject an invalid cookie duration of ${duration}`, async () => {
+      await init(duration).should.be.rejectedWith(/duration/)
+    })
+  }
+})
+
 describe('authentication with external authorization server', () => {
   let reporter
 
