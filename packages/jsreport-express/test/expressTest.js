@@ -270,10 +270,14 @@ describe('express', () => {
   it('should enable cors by default', async () => {
     await supertest(jsreport.express.app)
       .get('/api/version')
+      .set('Host', 'reports.test')
+      .set('Origin', 'http://reports.test')
       .expect('Access-Control-Expose-Headers', '*')
 
     await supertest(jsreport.express.app)
       .options('/api/version')
+      .set('Host', 'reports.test')
+      .set('Origin', 'http://reports.test')
       .expect('access-control-allow-methods', 'GET,POST,PUT,DELETE,PATCH,MERGE')
   })
 })

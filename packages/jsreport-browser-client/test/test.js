@@ -22,24 +22,24 @@ describe('browser client', () => {
       await jsreport.close()
     }
 
-    await browser.close()
+    if (browser) {
+      await browser.close()
+    }
   })
 
+  async function openTemplate (template) {
+    const { shortid } = await jsreport.documentStore.collection('templates').insert({ name: 'test', ...template })
+    const response = await page.goto(`${jsreport.express.localhostUrl}/templates/${shortid}`)
+    response.status().should.equal(200)
+  }
+
   it('should expose html-with-browser-client recipe', async () => {
-    const report = await jsreport.render({
-      template: {
-        content: '<html><body></body></html>',
-        engine: 'none',
-        recipe: 'html-with-browser-client'
-      },
-      context: {
-        http: {
-          baseUrl: 'http://localhost:5488'
-        }
-      }
+    await openTemplate({
+      content: '<html><body></body></html>',
+      engine: 'none',
+      recipe: 'html-with-browser-client'
     })
 
-    await page.setContent(report.content.toString())
     const r = await page.evaluate(async () => {
       const res = await jsreport.render({ template: { content: '<h1>hello</h1>', engine: 'none', recipe: 'html' } })
       return res.toString()
@@ -64,20 +64,12 @@ describe('browser client', () => {
   })
 
   it('should expose {{browserClientLink}}', async () => {
-    const report = await jsreport.render({
-      template: {
-        content: '<html><body><script src={{browserClientLink}}></script></body></html>',
-        engine: 'handlebars',
-        recipe: 'html'
-      },
-      context: {
-        http: {
-          baseUrl: 'http://localhost:5488'
-        }
-      }
+    await openTemplate({
+      content: '<html><body><script src={{browserClientLink}}></script></body></html>',
+      engine: 'handlebars',
+      recipe: 'html'
     })
 
-    await page.setContent(report.content.toString())
     const r = await page.evaluate(async () => {
       const res = await jsreport.render({ template: { content: '<h1>hello</h1>', engine: 'none', recipe: 'html' } })
       return res.toString()

@@ -7,7 +7,7 @@ const cookieParser = require('cookie-parser')
 const fs = require('fs')
 const http = require('http')
 const https = require('https')
-const cors = require('cors')
+const requestProtection = require('./requestProtection')
 const handleError = require('./handleError')
 const express = require('express')
 const routes = require('./routes.js')
@@ -140,16 +140,8 @@ const configureExpressApp = (app, reporter, definition, exposedOptions) => {
     })
   }
 
-  if (definition.options.cors?.enabled !== false) {
-    app.options('*', (req, res) => {
-      require('cors')({
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'MERGE'],
-        origin: true
-      })(req, res)
-    })
-  }
-
   app.use(cookieParser())
+  app.use(requestProtection(definition.options))
   app.use(bodyParser.urlencoded({ extended: true, limit: definition.options.inputRequestLimit || '50mb' }))
   app.use(/\/((?!api\/report).)*/, bodyParser.json({
     limit: definition.options.inputRequestLimit || '50mb'
@@ -159,15 +151,7 @@ const configureExpressApp = (app, reporter, definition, exposedOptions) => {
     type: '*/*'
   }))
 
-  if (definition.options.cors?.enabled !== false) {
-    app.use(cors())
-  }
-
   app.use((req, res, next) => {
-    if (definition.options.cors?.enabled !== false) {
-      res.setHeader('Access-Control-Expose-Headers', '*')
-    }
-
     if (definition.options.responseHeaders) {
       res.set(definition.options.responseHeaders)
     }

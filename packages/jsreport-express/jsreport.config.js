@@ -51,6 +51,20 @@ module.exports = {
           responseHeaders: {
             type: 'object'
           },
+          csrf: {
+            type: 'object',
+            properties: {
+              publicOrigin: {
+                type: 'string',
+                description: 'external HTTP(S) origin of jsreport when a reverse proxy changes the host or protocol'
+              },
+              allowedOrigins: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'additional trusted HTTP(S) origins for browser requests and CORS'
+              }
+            }
+          },
           cors: {
             type: 'object',
             properties: {

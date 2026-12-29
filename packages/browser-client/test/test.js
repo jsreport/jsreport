@@ -1,10 +1,31 @@
-require('should')
+const http = require('http')
 const JsReport = require('@jsreport/jsreport-core')
 const fs = require('fs')
 const path = require('path')
 const jsreportClientDist = fs.readFileSync(path.join(__dirname, '../dist/jsreport.umd.js')).toString()
 const puppeteer = require('puppeteer')
 require('should')
+
+// Serve the standalone client from a trusted web origin. Pages created with
+// setContent on about:blank send Origin: null on cross-origin requests.
+const clientServer = http.createServer((req, res) => {
+  res.setHeader('Content-Type', 'text/html')
+  res.end(`<script>${jsreportClientDist}</script>`)
+})
+let clientOrigin
+
+before((done) => {
+  clientServer.listen(0, '127.0.0.1', () => {
+    clientOrigin = `http://127.0.0.1:${clientServer.address().port}`
+    done()
+  })
+})
+
+after((done) => clientServer.close(done))
+
+function expressWithClientOrigin () {
+  return require('@jsreport/jsreport-express')({ csrf: { allowedOrigins: [clientOrigin] } })
+}
 
 describe('browser client', () => {
   let jsreport
@@ -14,12 +35,12 @@ describe('browser client', () => {
   beforeEach(async () => {
     browser = await puppeteer.launch({ headless: 'shell' })
     page = await browser.newPage()
-    await page.setContent(`<script>${jsreportClientDist}</script>`)
+    await page.goto(clientOrigin)
     await page.evaluate(async () => {
       jsreport.serverUrl = 'http://localhost:5488'
     })
 
-    jsreport = JsReport().use(require('@jsreport/jsreport-express')()).use(require('@jsreport/jsreport-chrome-pdf')())
+    jsreport = JsReport().use(expressWithClientOrigin()).use(require('@jsreport/jsreport-chrome-pdf')())
     await jsreport.init()
   })
 
@@ -229,7 +250,7 @@ describe('browser client with auth', () => {
   beforeEach(async () => {
     browser = await puppeteer.launch({ headless: 'shell' })
     page = await browser.newPage()
-    await page.setContent(`<script>${jsreportClientDist}</script>`)
+    await page.goto(clientOrigin)
     await page.evaluate(async () => {
       jsreport.serverUrl = 'http://localhost:5488'
     })
@@ -242,7 +263,7 @@ describe('browser client with auth', () => {
       cookieSession: {
         secret: 'xxxx'
       }
-    })).use(require('@jsreport/jsreport-express')())
+    })).use(expressWithClientOrigin())
     await jsreport.init()
   })
 
@@ -303,12 +324,12 @@ describe('browser client and custom serverUrl', () => {
   beforeEach(async () => {
     browser = await puppeteer.launch({ headless: 'shell' })
     page = await browser.newPage()
-    await page.setContent(`<script>${jsreportClientDist}</script>`)
+    await page.goto(clientOrigin)
     await page.evaluate(async () => {
       jsreport.serverUrl = 'http://localhost:5488/reporting/test'
     })
 
-    jsreport = JsReport({ appPath: '/reporting/test', mountOnAppPath: true }).use(require('@jsreport/jsreport-express')()).use(require('@jsreport/jsreport-chrome-pdf')())
+    jsreport = JsReport({ appPath: '/reporting/test', mountOnAppPath: true }).use(expressWithClientOrigin()).use(require('@jsreport/jsreport-chrome-pdf')())
     await jsreport.init()
   })
 

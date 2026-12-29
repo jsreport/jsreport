@@ -41,11 +41,9 @@ function addPassport (reporter, app, admin, definition) {
     })
   }
 
-  const cookieOpts = definition.options.cookieSession && definition.options.cookieSession.cookie ? definition.options.cookieSession.cookie : undefined
-
   app.use(sessions({
     cookieName: 'session',
-    cookie: cookieOpts,
+    cookie: { sameSite: 'lax', ...definition.options.cookieSession.cookie },
     secret: definition.options.cookieSession.secret,
     duration: 1000 * 60 * 60 * 24 * 365 * 10 // forever
   }))

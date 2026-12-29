@@ -82,14 +82,69 @@ describe('authentication', () => {
       .expect(/<h1>jsreport<\/h1>/)
   })
 
-  it('should pass with auth cookie', async () => {
+  async function login () {
     const res = await request(reporter.express.app).post('/login')
+      .set('Host', 'reports.test')
+      .set('Origin', 'http://reports.test')
       .type('form')
       .send({ username: 'admin', password: 'password' })
+      .expect(302)
 
-    return request(reporter.express.app).get('/api/version')
-      .set('cookie', res.headers['set-cookie'])
+    return res.headers['set-cookie'][0]
+  }
+
+  it('should default the session to SameSite=Lax and retain custom cookie options', async () => {
+    const cookie = await login()
+    cookie.should.match(/; samesite=lax/i)
+    cookie.should.match(/; httponly/i)
+    cookie.should.match(/; domain=local.net/i)
+
+    await request(reporter.express.app).get('/api/version')
+      .set('Cookie', cookie.split(';')[0])
       .expect(200)
+  })
+
+  it('should reject cross-origin form submissions before using a logged-in session', async () => {
+    const client = request(reporter.express.app)
+    const cookie = (await login()).split(';')[0]
+    const headers = { Host: 'reports.test', Origin: 'http://other.test', Cookie: cookie }
+    const report = { template: { content: 'ok', engine: 'none', recipe: 'html' } }
+
+    await client.post('/odata/users').set(headers).type('form')
+      .send({ name: 'new-user', password: 'test', isAdmin: true }).expect(403)
+    should(await reporter.documentStore.collection('users').findOne({ name: 'new-user' })).not.be.ok()
+    await client.post('/studio/hierarchyMove').set(headers).type('form').send({}).expect(403)
+    await client.post('/api/report').set(headers).type('form').send({ renderRequestContent: JSON.stringify(report) }).expect(403)
+    await client.post('/logout').set(headers).expect(403)
+    await client.post('/api/report').set('Cookie', cookie).send(report).expect(403)
+    await client.post('/api/report').set({ ...headers, Origin: 'http://reports.test' }).send(report).expect(200, 'ok')
+  })
+
+  it('should check origin before login or Basic challenges and preserve JSON API authentication', async () => {
+    const client = request(reporter.express.app)
+    const report = { template: { content: 'ok', engine: 'none', recipe: 'html' } }
+
+    await client.post('/login').set('Origin', 'http://other.test').type('form').send({}).expect(403)
+    const res = await client.post('/odata/users').set('Origin', 'http://other.test').type('form').send({}).expect(403)
+    res.headers.should.not.have.property('www-authenticate')
+    await client.post('/api/report').auth('admin', 'password').set('Origin', 'null').send(report).expect(403)
+    await client.post('/api/report').auth('admin', 'password').send(report).expect(200, 'ok')
+  })
+
+  it('should allow bodyless OData deletes with Basic auth but reject untrusted browser requests', async () => {
+    const client = request(reporter.express.app)
+    const templates = reporter.documentStore.collection('templates')
+    const { _id } = await templates.insert({ name: 'test-delete', engine: 'none', recipe: 'html', content: 'ok' })
+    const url = `/odata/templates(${_id})`
+
+    await client.delete(url).expect(401)
+    await client.delete(url).auth('admin', 'password').set('Origin', 'http://other.test').expect(403)
+    await client.delete(url).auth('admin', 'password').set('Sec-Fetch-Site', 'cross-site').expect(403)
+    await client.delete(url).auth('admin', 'password').set('Cookie', (await login()).split(';')[0]).expect(403)
+    should(await templates.findOne({ _id })).be.ok()
+
+    await client.delete(url).auth('admin', 'password').expect(204)
+    should(await templates.findOne({ _id })).not.be.ok()
   })
 
   it('should 401 when calling api/report with route param with extension', () => {
@@ -111,6 +166,7 @@ describe('authentication', () => {
 
   it('should 400 when returnUrl is absolute', () => {
     return request(reporter.express.app).post('/login?returnUrl=https://jsreport.net')
+      .set('Sec-Fetch-Site', 'same-origin')
       .type('form')
       .send({ username: 'admin', password: 'password' })
       .expect(400)
@@ -118,6 +174,7 @@ describe('authentication', () => {
 
   it('should 400 when returnUrl contains backslash', () => {
     return request(reporter.express.app).post('/login?returnUrl=/\\evil.com')
+      .set('Sec-Fetch-Site', 'same-origin')
       .type('form')
       .send({ username: 'admin', password: 'password' })
       .expect(400)
@@ -125,6 +182,7 @@ describe('authentication', () => {
 
   it('should 400 when returnUrl contains a double url encoded forward slash', () => {
     return request(reporter.express.app).post('/login?returnUrl=%252f%252fevil.com')
+      .set('Sec-Fetch-Site', 'same-origin')
       .type('form')
       .send({ username: 'admin', password: 'password' })
       .expect(400)
@@ -134,6 +192,7 @@ describe('authentication', () => {
     // browsers strip tab/newline/CR from a URL before parsing it, so "/\t/evil.com"
     // is read as "//evil.com", a redirect to a different host
     return request(reporter.express.app).post('/login?returnUrl=' + encodeURIComponent('/\t/evil.com'))
+      .set('Sec-Fetch-Site', 'same-origin')
       .type('form')
       .send({ username: 'admin', password: 'password' })
       .expect(400)
@@ -141,6 +200,7 @@ describe('authentication', () => {
 
   it('should 400 when returnUrl contains a newline before a protocol-relative host', () => {
     return request(reporter.express.app).post('/login?returnUrl=' + encodeURIComponent('/\n/evil.com'))
+      .set('Sec-Fetch-Site', 'same-origin')
       .type('form')
       .send({ username: 'admin', password: 'password' })
       .expect(400)
@@ -173,7 +233,8 @@ describe('authentication', () => {
         }
 
         let res = (
-          await req.type('form')
+          await req.set('Sec-Fetch-Site', 'same-origin')
+            .type('form')
             .send({ username: user.username, password: useCorrectCredentials ? user.password : 'nonvalid' })
             .expect(302)
         )
